@@ -19,6 +19,7 @@ const OrderSuccessPage = React.lazy(() => import('./pages/OrderSuccessPage').the
 const MyOrdersPage = React.lazy(() => import('./pages/MyOrdersPage').then(m => ({ default: m.MyOrdersPage })));
 const AuthorsPage = React.lazy(() => import('./pages/AuthorsPage').then(m => ({ default: m.AuthorsPage })));
 const PublishersPage = React.lazy(() => import('./pages/PublishersPage').then(m => ({ default: m.PublishersPage })));
+const CategoriesPage = React.lazy(() => import('./pages/CategoriesPage').then(m => ({ default: m.CategoriesPage })));
 const TrackOrderPage = React.lazy(() => import('./pages/TrackOrderPage').then(m => ({ default: m.TrackOrderPage })));
 
 const AdminDashboard = React.lazy(() => 
@@ -28,7 +29,7 @@ const AdminDashboard = React.lazy(() =>
 function RouteLoadingFallback({ page }: { page: string }) {
   if (page === 'product-detail') return <ProductDetailSkeleton />;
   if (page === 'authors') return <AuthorsPageSkeleton />;
-  if (page === 'publishers') return <PublishersPageSkeleton />;
+  if (page === 'publishers' || page === 'categories') return <PublishersPageSkeleton />;
   if (page === 'my-orders' || page === 'track-order') return <OrdersPageSkeleton />;
   return <BooksCatalogSkeleton />;
 }
@@ -65,6 +66,7 @@ function MainRouter() {
                 {activePage === 'my-orders' && <MyOrdersPage />}
                 {activePage === 'authors' && <AuthorsPage />}
                 {activePage === 'publishers' && <PublishersPage />}
+                {activePage === 'categories' && <CategoriesPage />}
                 {activePage === 'track-order' && <TrackOrderPage />}
               </React.Suspense>
             )}

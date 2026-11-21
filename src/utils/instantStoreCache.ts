@@ -414,6 +414,8 @@ export const COLD_NEUTRAL_SETTINGS: StoreSettings = {
   footerQuickLinksTitle: 'QUICK LINKS',
   footerQuickLinks: [],
   footerCategoriesTitle: 'CATEGORIES',
+  footerCategoriesLimit: 7,
+  footerSeeMoreCategoriesLabel: 'See More Category',
   footerCategoryLinks: [],
   footerSocialTitle: 'Social Media',
   copyrightText: `© ${new Date().getFullYear()} MR. BOOKS`,

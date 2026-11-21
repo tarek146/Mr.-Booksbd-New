@@ -31,6 +31,7 @@ import {
   resolveActiveCoupons,
   resolveFooterQuickLinks,
 } from '../utils/storeEnhancementsHelpers';
+import { resolveFooterCategoriesView } from '../utils/footerCategoryHelpers';
 
 const FacebookIcon = () => (
   <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -64,6 +65,7 @@ const WhatsAppIcon = () => (
 export function Footer() {
   const {
     settings,
+    categories,
     isStoreHydrated,
     setActivePage,
     setSelectedCategoryFilter,
@@ -171,6 +173,12 @@ export function Footer() {
     c => getCouponScheduleState(c).isLive
   );
   const resolvedQuickLinks = resolveFooterQuickLinks(settings.footerQuickLinks);
+  const footerCategoriesView = resolveFooterCategoriesView({
+    categories,
+    footerCategoryLinks: settings.footerCategoryLinks,
+    limit: settings.footerCategoriesLimit,
+    seeMoreLabel: settings.footerSeeMoreCategoriesLabel,
+  });
 
   const visibleOptionCount =
     (showSubscription ? 1 : 0) +
@@ -493,33 +501,58 @@ export function Footer() {
                   <h4 className={`font-bold text-xs uppercase tracking-wider border-b pb-2 ${footerHeading} ${footerDivider}`}>
                     {settings.footerCategoriesTitle || 'CATEGORIES'}
                   </h4>
-                  <ul className={`space-y-1.5 text-xs mt-2.5 ${footerMutedText}`}>
-                    {((settings.footerCategoryLinks && settings.footerCategoryLinks.length > 0)
-                      ? settings.footerCategoryLinks.filter(c => c.isActive !== false)
-                      : [
-                          { id: 'cl-1', label: 'Fiction & Literature', category: 'Fiction & Literature', page: 'books', isActive: true },
-                          { id: 'cl-2', label: 'Islamic Books', category: 'Islamic Books', page: 'books', isActive: true },
-                          { id: 'cl-3', label: 'Academic & University', category: 'Academic & University', page: 'books', isActive: true },
-                          { id: 'cl-4', label: 'Bangla Novels & Poetry', category: 'Bangla Novels & Poetry', page: 'books', isActive: true },
-                          { id: 'cl-5', label: 'Diaries & Pens', category: 'all', page: 'stationery', isActive: true },
-                        ]
-                    ).map(catLink => (
-                      <li key={catLink.id}>
-                        <button
-                          onClick={() => {
-                            if (catLink.category && catLink.category !== 'all') {
-                              setSelectedCategoryFilter(catLink.category);
-                            }
-                            setActivePage(catLink.page || 'books');
-                          }}
-                          className={`${footerLinkHover} transition-colors cursor-pointer text-left w-full truncate`}
-                        >
-                          {catLink.label}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  {footerCategoriesView.visibleItems.length > 0 ? (
+                    <ul
+                      data-testid="footer-categories-list"
+                      className={`space-y-1.5 text-xs mt-2.5 ${footerMutedText}`}
+                    >
+                      {footerCategoriesView.visibleItems.map(catLink => (
+                        <li key={catLink.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery('');
+                              if (catLink.category && catLink.category !== 'all') {
+                                setSelectedCategoryFilter(catLink.category);
+                              } else {
+                                setSelectedCategoryFilter('all');
+                              }
+                              setActivePage(catLink.page || 'books');
+                            }}
+                            className={`${footerLinkHover} transition-colors cursor-pointer text-left w-full truncate`}
+                          >
+                            {catLink.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={`text-xs mt-2.5 ${footerMutedText}`}>
+                      No categories yet
+                    </p>
+                  )}
                 </div>
+
+                {footerCategoriesView.hasMore && (
+                  <div className={`pt-2.5 mt-1 border-t ${footerDivider}`}>
+                    <button
+                      type="button"
+                      data-testid="footer-see-more-categories"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedCategoryFilter('all');
+                        setActivePage('categories');
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71920] hover:text-[#b5141a] transition-colors cursor-pointer group"
+                    >
+                      <span>{footerCategoriesView.seeMoreLabel}</span>
+                      <ArrowRight
+                        size={13}
+                        className="shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                      />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

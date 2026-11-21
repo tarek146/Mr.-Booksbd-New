@@ -185,6 +185,8 @@ const DEFAULT_SETTINGS_TEMPLATE: StoreSettings = {
   footerQuickLinksTitle: 'QUICK LINKS',
   footerQuickLinks: DEFAULT_FOOTER_QUICK_LINKS,
   footerCategoriesTitle: 'CATEGORIES',
+  footerCategoriesLimit: 7,
+  footerSeeMoreCategoriesLabel: 'See More Category',
   footerCategoryLinks: [],
   footerSocialTitle: 'Social Media',
   copyrightText: `© ${new Date().getFullYear()} MR. BOOKS. All rights reserved.`,
@@ -561,6 +563,11 @@ function getPageFromLocation(): { page: string; productId: string | null; series
   // Publishers route
   if (pathname === '/publishers' || hash === 'publishers') {
     return { page: 'publishers', productId: null, series: '' };
+  }
+
+  // Categories route
+  if (pathname === '/categories' || hash === 'categories') {
+    return { page: 'categories', productId: null, series: '' };
   }
 
   // Product Detail route: /product/:id or /book/:id
@@ -1214,6 +1221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else if (page === 'my-orders') targetPath = '/my-orders';
       else if (page === 'authors') targetPath = '/authors';
       else if (page === 'publishers') targetPath = '/publishers';
+      else if (page === 'categories') targetPath = '/categories';
       else if (page === 'product-detail' && productId) targetPath = `/product/${encodeURIComponent(productId)}`;
 
       const currentFull = `${window.location.pathname}${window.location.search}`;

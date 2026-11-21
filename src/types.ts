@@ -442,6 +442,8 @@ export interface StoreSettings {
   footerQuickLinksTitle?: string;
   footerQuickLinks?: FooterQuickLinkItem[];
   footerCategoriesTitle?: string;
+  footerCategoriesLimit?: number;
+  footerSeeMoreCategoriesLabel?: string;
   footerCategoryLinks?: FooterCategoryLinkItem[];
   footerSocialTitle?: string;
   copyrightText?: string;

@@ -772,6 +772,61 @@ export const AdminSettingsFooterTab: React.FC<SettingsFormTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 6. Footer Categories Column */}
+      <div className="p-4 sm:px-5 space-y-3">
+        <SettingsSectionHeader
+          title="Footer Categories Card"
+          description="Automatically displays your live Firebase categories in the footer and reveals a See More link to the All Categories page when more categories exist."
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className={S_LABEL}>Categories Heading</label>
+            <input
+              type="text"
+              data-testid="admin-footer-categories-title-input"
+              value={settingsForm.footerCategoriesTitle ?? 'CATEGORIES'}
+              onChange={e => setSettingsForm(prev => ({ ...prev, footerCategoriesTitle: e.target.value }))}
+              placeholder="CATEGORIES"
+              className={S_INPUT}
+            />
+          </div>
+          <div>
+            <label className={S_LABEL}>Visible Categories Count</label>
+            <select
+              data-testid="admin-footer-categories-limit-select"
+              value={String(settingsForm.footerCategoriesLimit ?? 7)}
+              onChange={e =>
+                setSettingsForm(prev => ({
+                  ...prev,
+                  footerCategoriesLimit: Number(e.target.value),
+                }))
+              }
+              className={S_SELECT}
+            >
+              <option value="5">5 Categories</option>
+              <option value="6">6 Categories</option>
+              <option value="7">7 Categories (Recommended)</option>
+              <option value="8">8 Categories</option>
+              <option value="9">9 Categories</option>
+              <option value="10">10 Categories</option>
+              <option value="12">12 Categories</option>
+            </select>
+          </div>
+          <div>
+            <label className={S_LABEL}>See More Button Label</label>
+            <input
+              type="text"
+              data-testid="admin-footer-see-more-label-input"
+              value={settingsForm.footerSeeMoreCategoriesLabel ?? 'See More Category'}
+              onChange={e => setSettingsForm(prev => ({ ...prev, footerSeeMoreCategoriesLabel: e.target.value }))}
+              placeholder="See More Category"
+              className={S_INPUT}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
