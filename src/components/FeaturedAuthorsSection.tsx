@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { ArrowRight, BookOpen, UserCheck, ChevronLeft, ChevronRight, X, Star, ShoppingBag, CheckCircle2 } from 'lucide-react';
 import { Author } from '../types';
-import { countBooksForAuthor } from '../utils/publisherAndDeliveryHelpers';
+import { countBooksForAuthor, sortAuthorsByBookCount } from '../utils/publisherAndDeliveryHelpers';
+import { resolveLowestVariantPricing } from '../utils/productPriceHelpers';
 import {
   resolveProductImageFitMode,
   resolveProductImageAspectRatio,
@@ -40,7 +41,7 @@ export function FeaturedAuthorsSection() {
     }
   };
 
-  const displayAuthors = authors.length > 0 ? authors : [];
+  const displayAuthors = authors.length > 0 ? sortAuthorsByBookCount(authors, products) : [];
 
   // Get books for selected modal author
   const getAuthorBooks = (authorName: string) => {
@@ -247,7 +248,9 @@ export function FeaturedAuthorsSection() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {getAuthorBooks(selectedModalAuthor.name).map(book => (
+                {getAuthorBooks(selectedModalAuthor.name).map(book => {
+                  const bookPricing = resolveLowestVariantPricing(book);
+                  return (
                   <div
                     key={book.id}
                     onClick={() => {
@@ -272,12 +275,12 @@ export function FeaturedAuthorsSection() {
                         {book.author || selectedModalAuthor.name}
                       </p>
                       <div className="flex items-center justify-between pt-1">
-                        <span className="font-black text-xs sm:text-sm text-[#D71920]">৳{book.price}</span>
+                        <span className="font-black text-xs sm:text-sm text-[#D71920]">৳{bookPricing.price}</span>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedModalAuthor(null);
-                            startDirectCheckout(book, book.variants[0]?.id || 'v1', 1);
+                            startDirectCheckout(book, bookPricing.lowestVariant?.id || book.variants[0]?.id || 'v1', 1);
                           }}
                           className="px-2.5 py-1 rounded-lg bg-[#D71920] hover:bg-[#B9151B] text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
                         >
@@ -286,7 +289,8 @@ export function FeaturedAuthorsSection() {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>

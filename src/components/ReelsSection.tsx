@@ -2,7 +2,13 @@ import React, { useState, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { Play, ChevronLeft, ChevronRight, X, Heart, Eye, ShoppingCart, Film } from 'lucide-react';
 import { Reel } from '../types';
-import { extractYouTubeVideoId, isDirectVideoUrl } from '../utils/videoReelHelpers';
+import {
+  extractYouTubeVideoId,
+  isDirectVideoUrl,
+  resolveReelVideoEmbed,
+  appendVideoFrameFragment,
+} from '../utils/videoReelHelpers';
+import { resolveLowestVariantPricing } from '../utils/productPriceHelpers';
 
 export function ReelsSection() {
   const { reels, products, startDirectCheckout } = useStore();
@@ -18,44 +24,51 @@ export function ReelsSection() {
       const scrollAmount = scrollRef.current.clientWidth * 0.75;
       scrollRef.current.scrollBy({
         left: direction === 'left' ? -scrollAmount : scrollAmount,
-        behavior: 'smooth'
+        behavior: 'smooth',
       });
     }
   };
 
   const formatVideoEmbed = (url: string) => {
-    if (!url) return null;
-    const cleanUrl = url.trim();
+    const resolved = resolveReelVideoEmbed(url);
+    if (!resolved) return null;
 
-    // YouTube / YouTube Shorts
-    const ytId = extractYouTubeVideoId(cleanUrl);
-    if (ytId) {
+    if (
+      resolved.kind === 'youtube' ||
+      resolved.kind === 'facebook' ||
+      resolved.kind === 'instagram' ||
+      resolved.kind === 'vimeo' ||
+      resolved.kind === 'google_drive'
+    ) {
       return (
         <iframe
-          src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=0&rel=0&playsinline=1`}
+          src={resolved.embedUrl}
           title="Video Reel"
-          className="w-full h-full rounded-2xl"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          className="w-full h-full rounded-2xl border-0 bg-black"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
         />
       );
     }
 
-    // Direct MP4 / Video link
     return (
       <video
-        src={cleanUrl}
+        key={resolved.embedUrl}
+        src={resolved.embedUrl}
         controls
         autoPlay
         playsInline
         preload="auto"
-        className="w-full h-full object-cover rounded-2xl"
+        className="w-full h-full object-contain bg-black rounded-2xl"
       />
     );
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+    <section
+      data-testid="home-reels-section"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5"
+    >
       {/* Section Header */}
       <div className="flex items-center justify-between mb-3 pb-1 border-b border-[#F0F0F0]">
         <div className="flex items-center gap-2">
@@ -74,6 +87,7 @@ export function ReelsSection() {
       {/* Single Line Horizontal Reels Slider */}
       <div className="relative group/reels">
         <button
+          type="button"
           onClick={() => scroll('left')}
           className="absolute -left-2 sm:-left-3.5 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-neutral-200 shadow-lg flex items-center justify-center text-neutral-800 hover:bg-[#D71920] hover:text-white transition-all z-20 opacity-90 sm:opacity-0 sm:group-hover/reels:opacity-100 cursor-pointer"
           aria-label="Scroll Left"
@@ -82,6 +96,7 @@ export function ReelsSection() {
         </button>
 
         <button
+          type="button"
           onClick={() => scroll('right')}
           className="absolute -right-2 sm:-right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-neutral-200 shadow-lg flex items-center justify-center text-neutral-800 hover:bg-[#D71920] hover:text-white hover:border-[#D71920] transition-all z-20 opacity-90 sm:opacity-0 sm:group-hover/reels:opacity-100 cursor-pointer"
           aria-label="Scroll Right"
@@ -96,6 +111,7 @@ export function ReelsSection() {
         >
           {activeReels.map(reel => {
             const linkedProduct = reel.productId ? products.find(p => p.id === reel.productId) : null;
+            const linkedPricing = linkedProduct ? resolveLowestVariantPricing(linkedProduct) : null;
             const ytId = extractYouTubeVideoId(reel.videoUrl);
             const effectiveThumb = reel.thumbnailUrl || (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
             const isDirect = isDirectVideoUrl(reel.videoUrl);
@@ -103,6 +119,7 @@ export function ReelsSection() {
             return (
               <div
                 key={reel.id}
+                data-testid={`home-reel-card-${reel.id}`}
                 onClick={() => setActiveModalReel(reel)}
                 className="w-[140px] sm:w-[160px] md:w-[175px] h-[240px] sm:h-[270px] shrink-0 snap-start relative rounded-2xl overflow-hidden cursor-pointer group/card shadow-sm hover:shadow-xl transition-all duration-300 border border-neutral-200/80 bg-neutral-950"
               >
@@ -115,14 +132,14 @@ export function ReelsSection() {
                   />
                 ) : isDirect ? (
                   <video
-                    src={reel.videoUrl}
+                    src={appendVideoFrameFragment(reel.videoUrl)}
                     muted
                     loop
                     playsInline
                     preload="metadata"
                     className="w-full h-full object-cover opacity-90 group-hover/card:scale-105 group-hover/card:opacity-100 transition-all duration-300"
                     onMouseEnter={(e) => {
-                      try { e.currentTarget.play(); } catch {}
+                      try { void e.currentTarget.play(); } catch {}
                     }}
                     onMouseLeave={(e) => {
                       try {
@@ -164,16 +181,21 @@ export function ReelsSection() {
                     {reel.title}
                   </h3>
 
-                  {linkedProduct && (
+                  {linkedProduct && linkedPricing && (
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        startDirectCheckout(linkedProduct, linkedProduct.variants[0]?.id || 'v1', 1);
+                        startDirectCheckout(
+                          linkedProduct,
+                          linkedPricing.lowestVariant?.id || linkedProduct.variants[0]?.id || 'v1',
+                          1
+                        );
                       }}
                       className="w-full py-1 px-2 bg-[#D71920] hover:bg-[#B9151B] text-white rounded-lg text-[10px] font-black flex items-center justify-center gap-1 shadow-md transition-all cursor-pointer"
                     >
                       <ShoppingCart size={11} />
-                      <span>Buy ৳{linkedProduct.price}</span>
+                      <span>Buy ৳{linkedPricing.price}</span>
                     </button>
                   )}
                 </div>
@@ -185,8 +207,15 @@ export function ReelsSection() {
 
       {/* Video Reel Play Modal */}
       {activeModalReel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-black rounded-3xl overflow-hidden shadow-2xl border border-neutral-800 flex flex-col h-[80vh] max-h-[640px]">
+        <div
+          data-testid="home-reel-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+          onClick={() => setActiveModalReel(null)}
+        >
+          <div
+            className="relative w-full max-w-md bg-black rounded-3xl overflow-hidden shadow-2xl border border-neutral-800 flex flex-col h-[80vh] max-h-[640px]"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header bar */}
             <div className="p-3 bg-neutral-900/90 border-b border-neutral-800 flex items-center justify-between z-20">
               <div className="flex items-center gap-2 min-w-0">
@@ -194,6 +223,8 @@ export function ReelsSection() {
                 <h4 className="text-xs font-bold text-white truncate">{activeModalReel.title}</h4>
               </div>
               <button
+                type="button"
+                aria-label="Close Video Reel"
                 onClick={() => setActiveModalReel(null)}
                 className="p-1.5 rounded-xl bg-neutral-800 text-neutral-400 hover:text-white cursor-pointer"
               >
@@ -202,7 +233,7 @@ export function ReelsSection() {
             </div>
 
             {/* Video Container */}
-            <div className="flex-1 w-full bg-black relative flex items-center justify-center">
+            <div className="flex-1 w-full bg-black relative flex items-center justify-center overflow-hidden">
               {formatVideoEmbed(activeModalReel.videoUrl)}
             </div>
 
@@ -212,19 +243,25 @@ export function ReelsSection() {
                 {(() => {
                   const p = products.find(prod => prod.id === activeModalReel.productId);
                   if (!p) return null;
+                  const modalPricing = resolveLowestVariantPricing(p);
                   return (
                     <>
                       <div className="flex items-center gap-2.5 min-w-0">
                         <img src={p.images[0]} alt="" className="w-10 h-10 rounded-lg object-cover border border-neutral-700 shrink-0" />
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-white truncate">{p.title}</div>
-                          <div className="text-xs font-black text-[#D71920]">৳{p.price}</div>
+                          <div className="text-xs font-black text-[#D71920]">৳{modalPricing.price}</div>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => {
                           setActiveModalReel(null);
-                          startDirectCheckout(p, p.variants[0]?.id || 'v1', 1);
+                          startDirectCheckout(
+                            p,
+                            modalPricing.lowestVariant?.id || p.variants[0]?.id || 'v1',
+                            1
+                          );
                         }}
                         className="px-4 py-2 bg-[#D71920] hover:bg-[#B9151B] text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer shrink-0"
                       >

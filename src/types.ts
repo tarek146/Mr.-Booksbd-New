@@ -37,6 +37,7 @@ export interface Product {
   edition?: string;
   seriesName?: string;
   seriesNumber?: string;
+  seriesNote?: string;
   brand?: string; // for stationery
   material?: string;
   dimensions?: string;

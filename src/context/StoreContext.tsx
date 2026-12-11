@@ -113,7 +113,12 @@ import {
   normalizeReviewsList,
   reconcileIncomingReviews,
 } from '../utils/reviewHelpers';
-import { dedupeById } from '../utils/videoReelHelpers';
+import {
+  dedupeById,
+  reconcileIncomingReels,
+  estimateFirestoreJsonBytes,
+  FIRESTORE_SAFE_REEL_MAX_BYTES,
+} from '../utils/videoReelHelpers';
 import { getInitialTheme, persistThemeChoice, applyThemeToDom, toggleTheme as toggleThemeHelper } from '../utils/themeHelpers';
 import { mergeLiveChatMessages } from '../utils/chatSoundAndValidation';
 import { extractSeriesFromSearch, buildBooksPathWithSeries, normalizeSeriesName } from '../utils/bookSeriesHelpers';
@@ -701,8 +706,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pendingReviewUpsertsRef = useRef<Map<string, Review>>(new Map());
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
   const [reels, setReels] = useState<Reel[]>(() =>
-    readCachedSlice<Reel[]>('reels', [])
+    dedupeById(readCachedSlice<Reel[]>('reels', []))
   );
+  const deletedReelIdsRef = useRef<Set<string>>(new Set());
+  const pendingReelUpsertsRef = useRef<Map<string, Reel>>(new Map());
   const [staffMembers, setStaffMembers] = useState<AdminStaffMember[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>(() => {
     const cached = readCachedSlice<Coupon[] | null>('coupons', null);
@@ -1357,7 +1364,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         publishersRes,
         bannersRes,
         paymentsRes,
-        reviewsRes
+        reviewsRes,
+        reelsRes
       ] = await Promise.all([
         getDocCacheFirst<StoreSettings>(doc(db, 'settings', 'general'), strategy),
         getDocCacheFirst<HomeConfig>(doc(db, 'settings', 'homeConfig'), strategy),
@@ -1388,6 +1396,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ),
         getQueryDocsCacheFirst<Review>(
           buildIndexedQuery(collection(db, 'reviews'), enableIndexing, queryLimit),
+          strategy
+        ),
+        getQueryDocsCacheFirst<Reel>(
+          buildIndexedQuery(collection(db, 'reels'), enableIndexing, queryLimit),
           strategy
         )
       ]);
@@ -1563,6 +1575,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           writeCachedSlice('reviews', merged);
           return merged;
         });
+      }
+
+      if (reelsRes.items.length > 0 || reelsRes.source === 'server') {
+        recordSource(reelsRes.source);
+        if (reelsRes.source === 'server') {
+          const incomingIds = new Set(reelsRes.items.map(r => r.id));
+          for (const deletedId of Array.from(deletedReelIdsRef.current)) {
+            if (!incomingIds.has(deletedId)) {
+              deletedReelIdsRef.current.delete(deletedId);
+            }
+          }
+        }
+        const mergedReels = reconcileIncomingReels({
+          incoming: reelsRes.items,
+          deletedIds: deletedReelIdsRef.current,
+          pendingUpserts: pendingReelUpsertsRef.current,
+        });
+        setReels(mergedReels);
+        writeCachedSlice('reels', mergedReels);
       }
 
       setCacheTelemetry(prev => ({
@@ -1878,9 +1909,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const decoded = decodeFirestoreRestCollection<Reel>(raw);
             if (decoded === null) return;
             serverConfirmed.reels = true;
-            const deduped = dedupeById(decoded);
-            setReels(deduped);
-            writeCachedSlice('reels', deduped);
+            const merged = reconcileIncomingReels({
+              incoming: decoded,
+              deletedIds: deletedReelIdsRef.current,
+              pendingUpserts: pendingReelUpsertsRef.current,
+            });
+            setReels(merged);
+            writeCachedSlice('reels', merged);
           })
           .catch(() => {});
       }
@@ -2237,12 +2272,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!fromCache) {
           serverConfirmed.reels = true;
         }
-        if (!snapshot.empty) {
-          const nextReels = dedupeById(snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Reel)));
+        const incomingReels = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Reel));
+        if (!fromCache) {
+          const incomingIds = new Set(incomingReels.map(r => r.id));
+          for (const deletedId of Array.from(deletedReelIdsRef.current)) {
+            if (!incomingIds.has(deletedId)) {
+              deletedReelIdsRef.current.delete(deletedId);
+            }
+          }
+        }
+        if (!snapshot.empty || !fromCache) {
+          const nextReels = reconcileIncomingReels({
+            incoming: incomingReels,
+            deletedIds: deletedReelIdsRef.current,
+            pendingUpserts: pendingReelUpsertsRef.current,
+          });
           setReels(nextReels);
           writeCachedSlice('reels', nextReels);
-        } else if (!fromCache) {
-          setReels([]);
         }
       },
       (err) => {
@@ -4151,33 +4197,110 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       id,
       createdAt: Date.now()
     };
+    const cleaned = cleanForFirestore(newReel);
+    if (estimateFirestoreJsonBytes(cleaned) > FIRESTORE_SAFE_REEL_MAX_BYTES) {
+      throw new Error(
+        'ভিডিও সাইজ ফায়ারবেসের ১ মেগাবাইট লিমিটের চেয়ে বড়। অনুগ্রহ করে ছোট ভিডিও (<650 KB) আপলোড করুন অথবা YouTube / Facebook / Google Drive ভিডিও লিংক দিন।'
+      );
+    }
+
+    deletedReelIdsRef.current.delete(id);
+    pendingReelUpsertsRef.current.set(id, newReel);
+    setReels(prev => {
+      const next = dedupeById([newReel, ...prev.filter(r => r.id !== id)]);
+      writeCachedSlice('reels', next);
+      return next;
+    });
+
     try {
-      await setDoc(doc(db, 'reels', id), cleanForFirestore(newReel));
+      await setDoc(doc(db, 'reels', id), cleaned);
       await logAdminAction('reel_created', id, `Added reel: ${newReel.title}`);
     } catch (err) {
+      pendingReelUpsertsRef.current.delete(id);
+      setReels(prev => {
+        const rollback = prev.filter(r => r.id !== id);
+        writeCachedSlice('reels', rollback);
+        return rollback;
+      });
       console.error('Error adding reel:', err);
+      throw err;
+    } finally {
+      pendingReelUpsertsRef.current.delete(id);
     }
-    setReels(prev => dedupeById([newReel, ...prev.filter(r => r.id !== id)]));
   };
 
   const updateReel = async (id: string, data: Partial<Reel>) => {
+    const existing = reels.find(r => r.id === id);
+    const updatedReel: Reel = existing
+      ? { ...existing, ...data }
+      : ({
+          id,
+          title: '',
+          videoUrl: '',
+          thumbnailUrl: '',
+          isActive: true,
+          createdAt: Date.now(),
+          ...data,
+        } as Reel);
+
+    const cleanedPatch = cleanForFirestore(data);
+    if (estimateFirestoreJsonBytes(cleanForFirestore(updatedReel)) > FIRESTORE_SAFE_REEL_MAX_BYTES) {
+      throw new Error(
+        'আপডেট করা ভিডিও ফাইল সাইজ অনেক বড়। অনুগ্রহ করে ছোট ভিডিও আপলোড করুন অথবা ভিডিও লিংক ব্যবহার করুন।'
+      );
+    }
+
+    pendingReelUpsertsRef.current.set(id, updatedReel);
+    setReels(prev => {
+      const next = dedupeById(prev.map(r => (r.id === id ? { ...r, ...data } : r)));
+      writeCachedSlice('reels', next);
+      return next;
+    });
+
     try {
-      await setDoc(doc(db, 'reels', id), cleanForFirestore(data), { merge: true });
+      await setDoc(doc(db, 'reels', id), cleanedPatch, { merge: true });
       await logAdminAction('reel_updated', id, `Updated reel: ${id}`);
     } catch (err) {
+      pendingReelUpsertsRef.current.delete(id);
+      if (existing) {
+        setReels(prev => {
+          const rollback = dedupeById(prev.map(r => (r.id === id ? existing : r)));
+          writeCachedSlice('reels', rollback);
+          return rollback;
+        });
+      }
       console.error('Error updating reel:', err);
+      throw err;
+    } finally {
+      pendingReelUpsertsRef.current.delete(id);
     }
-    setReels(prev => dedupeById(prev.map(r => r.id === id ? { ...r, ...data } : r)));
   };
 
   const deleteReel = async (id: string) => {
+    const existing = reels.find(r => r.id === id);
+    deletedReelIdsRef.current.add(id);
+    pendingReelUpsertsRef.current.delete(id);
+    setReels(prev => {
+      const next = prev.filter(r => r.id !== id);
+      writeCachedSlice('reels', next);
+      return next;
+    });
+
     try {
       await deleteDoc(doc(db, 'reels', id));
       await logAdminAction('reel_deleted', id, `Deleted reel: ${id}`);
     } catch (err) {
+      deletedReelIdsRef.current.delete(id);
+      if (existing) {
+        setReels(prev => {
+          const rollback = dedupeById([existing, ...prev]);
+          writeCachedSlice('reels', rollback);
+          return rollback;
+        });
+      }
       console.error('Error deleting reel:', err);
+      throw err;
     }
-    setReels(prev => prev.filter(r => r.id !== id));
   };
 
   const addStaffMember = async (staffData: Omit<AdminStaffMember, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {

@@ -78,7 +78,8 @@ import {
   parseCustomBookDetails,
   serializeCustomBookDetails,
 } from '../utils/publisherAndDeliveryHelpers';
-import { DEFAULT_PAYMENT_METHODS } from '../firebase';
+import { DEFAULT_PAYMENT_METHODS, storage } from '../firebase';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { AdminAnalytics } from '../components/admin/AdminAnalytics';
 import { AdminStaffManagement } from '../components/admin/AdminStaffManagement';
 import { AdminProfileManagement } from '../components/admin/AdminProfileManagement';
@@ -164,8 +165,14 @@ import {
   getYouTubeThumbnailUrl,
   isDirectVideoUrl,
   searchProductsForReel,
-  captureVideoFrame
+  captureVideoFrame,
+  appendVideoFrameFragment,
+  compressVideoFileForFirestore,
+  readFileAsDataUrl,
+  estimateFirestoreJsonBytes,
+  FIRESTORE_SAFE_REEL_MAX_BYTES
 } from '../utils/videoReelHelpers';
+import { resolveLowestVariantPricing } from '../utils/productPriceHelpers';
 import {
   DEFAULT_ADMIN_SIDEBAR_CONFIG,
   normalizeAdminSidebarConfig,
@@ -499,6 +506,9 @@ export function AdminDashboard() {
   const [isExtractingThumbnail, setIsExtractingThumbnail] = useState(false);
   const [thumbnailSourceNote, setThumbnailSourceNote] = useState('');
   const [isSubmittingReel, setIsSubmittingReel] = useState(false);
+  const [isUploadingReelVideo, setIsUploadingReelVideo] = useState(false);
+  const [reelUploadProgressText, setReelUploadProgressText] = useState('');
+  const [reelUploadError, setReelUploadError] = useState('');
 
   // Subscribers management state
   const [subSearchQuery, setSubSearchQuery] = useState('');
@@ -702,6 +712,7 @@ export function AdminDashboard() {
   const [prodEdition, setProdEdition] = useState('3rd Edition');
   const [prodSeriesName, setProdSeriesName] = useState('');
   const [prodSeriesNumber, setProdSeriesNumber] = useState('');
+  const [prodSeriesNote, setProdSeriesNote] = useState('');
   const [prodPages, setProdPages] = useState<number>(0);
   const [prodLanguage, setProdLanguage] = useState('Bengali');
   const [prodSku, setProdSku] = useState('');
@@ -1403,6 +1414,7 @@ export function AdminDashboard() {
       setProdEdition('1st Edition');
       setProdSeriesName('');
       setProdSeriesNumber('');
+      setProdSeriesNote('');
       setProdPages(0);
       setProdLanguage('Bengali');
       const genSku = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -1438,6 +1450,7 @@ export function AdminDashboard() {
       setProdEdition('');
       setProdSeriesName('');
       setProdSeriesNumber('');
+      setProdSeriesNote('');
       setProdPages(0);
       setProdLanguage('');
       const genSku = `ST-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -1482,6 +1495,7 @@ export function AdminDashboard() {
     setProdEdition(p.edition || '3rd Edition');
     setProdSeriesName(p.seriesName || '');
     setProdSeriesNumber(p.seriesNumber || '');
+    setProdSeriesNote(p.seriesNote || '');
     setProdPages(p.pages || 0);
     setProdLanguage(p.language || 'Bengali');
     setProdSku(p.sku || '');
@@ -1645,6 +1659,7 @@ export function AdminDashboard() {
       edition: prodType === 'book' ? (prodEdition.trim() || 'Standard Edition') : undefined,
       seriesName: prodType === 'book' ? normalizeSeriesName(prodSeriesName) : '',
       seriesNumber: prodType === 'book' && normalizeSeriesName(prodSeriesName) ? normalizeSeriesNumber(prodSeriesNumber) : '',
+      seriesNote: prodType === 'book' ? prodSeriesNote.trim() : '',
       pages:
         prodType === 'book'
           ? (() => {
@@ -4421,6 +4436,8 @@ export function AdminDashboard() {
                   setReelProductId('');
                   setReelProductSearchQuery('');
                   setThumbnailSourceNote('');
+                  setReelUploadProgressText('');
+                  setReelUploadError('');
                   setShowAddReelModal(true);
                 }}
                 className="px-4 py-2.5 bg-[#D71920] hover:bg-[#B9151B] text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-md cursor-pointer shrink-0 transition-transform active:scale-95"
@@ -4438,12 +4455,13 @@ export function AdminDashboard() {
                   </div>
                   <h3 className="font-bold text-sm text-neutral-800">এখনো কোনো ভিডিও রিল যুক্ত করা হয়নি</h3>
                   <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-                    ইউটিউব শর্টস বা সরাসরি ভিডিও রিল আপলোড করতে উপরের "+ Add New Video Reel" বাটনে ক্লিক করুন।
+                    ফোন/কম্পিউটার থেকে সরাসরি ভিডিও আপলোড করুন অথবা ইউটিউব শর্টস / ফেসবুক রিল লিংক দিতে "+ Add New Video Reel" বাটনে ক্লিক করুন।
                   </p>
                 </div>
               ) : (
                 reels.map(reel => {
                   const linkedProduct = reel.productId ? products.find(p => p.id === reel.productId) : null;
+                  const linkedPrice = linkedProduct ? resolveLowestVariantPricing(linkedProduct).price : null;
                   const ytId = extractYouTubeVideoId(reel.videoUrl);
                   const effectiveThumb = reel.thumbnailUrl || (ytId ? getYouTubeThumbnailUrl(ytId) : '');
                   const isDirect = isDirectVideoUrl(reel.videoUrl);
@@ -4459,7 +4477,7 @@ export function AdminDashboard() {
                           {effectiveThumb ? (
                             <img src={effectiveThumb} alt="" className="w-full h-full object-cover opacity-90" />
                           ) : isDirect ? (
-                            <video src={reel.videoUrl} muted preload="metadata" className="w-full h-full object-cover opacity-90" />
+                            <video src={appendVideoFrameFragment(reel.videoUrl)} muted preload="metadata" className="w-full h-full object-cover opacity-90" />
                           ) : (
                             <div className="w-full h-full bg-neutral-900 flex flex-col items-center justify-center text-neutral-400 p-2 text-center">
                               <Film size={26} className="text-[#D71920] mb-1" />
@@ -4478,31 +4496,63 @@ export function AdminDashboard() {
                         </div>
 
                         <h3 className="font-bold text-xs text-neutral-900 line-clamp-2">{reel.title}</h3>
-                        <p className="text-[10px] font-mono text-neutral-500 truncate" title={reel.videoUrl}>🎥 {reel.videoUrl}</p>
+                        <p className="text-[10px] font-mono text-neutral-500 truncate" title={reel.videoUrl}>
+                          {reel.videoUrl.startsWith('data:video/') ? '📹 Uploaded Video Clip' : `🎥 ${reel.videoUrl}`}
+                        </p>
 
-                        {linkedProduct && (
+                        {linkedProduct && linkedPrice !== null && (
                           <div className="p-2 rounded-lg bg-white border border-neutral-200 flex items-center gap-2 text-[11px]">
                             <img src={linkedProduct.images[0]} alt="" className="w-7 h-7 rounded object-cover" />
-                            <div className="truncate font-bold text-neutral-800">{linkedProduct.title} (৳{linkedProduct.price})</div>
+                            <div className="truncate font-bold text-neutral-800">{linkedProduct.title} (৳{linkedPrice})</div>
                           </div>
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-neutral-200 flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => updateReel(reel.id, { isActive: !reel.isActive })}
-                          className="text-xs font-bold text-[#D71920] hover:underline cursor-pointer"
-                        >
-                          {reel.isActive !== false ? 'Deactivate' : 'Activate'}
-                        </button>
+                      <div className="pt-2 border-t border-neutral-200 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await updateReel(reel.id, { isActive: reel.isActive === false });
+                              } catch (err: any) {
+                                setToast({ show: true, type: 'error', message: err?.message || 'স্ট্যাটাস আপডেট করা যায়নি' });
+                              }
+                            }}
+                            className="text-xs font-bold text-[#D71920] hover:underline cursor-pointer"
+                          >
+                            {reel.isActive !== false ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReelId(reel.id);
+                              setReelTitle(reel.title);
+                              setReelVideoUrl(reel.videoUrl);
+                              setReelThumbnailUrl(reel.thumbnailUrl || '');
+                              setReelProductId(reel.productId || '');
+                              setReelProductSearchQuery('');
+                              setThumbnailSourceNote('');
+                              setReelUploadProgressText('');
+                              setReelUploadError('');
+                              setShowAddReelModal(true);
+                            }}
+                            className="text-xs font-bold text-neutral-700 hover:text-neutral-950 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit2 size={12} /> Edit
+                          </button>
+                        </div>
                         <button
                           type="button"
                           data-testid="admin-remove-reel-btn"
                           onClick={async () => {
                             if (window.confirm('Are you sure you want to permanently delete this reel?')) {
-                              await deleteReel(reel.id);
-                              setToast({ show: true, type: 'success', message: 'ভিডিও রিলটি স্থায়ীভাবে ডিলিট করা হয়েছে!' });
+                              try {
+                                await deleteReel(reel.id);
+                                setToast({ show: true, type: 'success', message: 'ভিডিও রিলটি স্থায়ীভাবে ডিলিট করা হয়েছে!' });
+                              } catch (err: any) {
+                                setToast({ show: true, type: 'error', message: err?.message || 'রিল ডিলিট করতে সমস্যা হয়েছে' });
+                              }
                             }
                           }}
                           className="text-xs text-red-600 hover:text-red-700 font-bold flex items-center gap-1 cursor-pointer"
@@ -4525,7 +4575,9 @@ export function AdminDashboard() {
                       <div className="w-8 h-8 rounded-xl bg-red-50 text-[#D71920] flex items-center justify-center">
                         <Film size={16} />
                       </div>
-                      <h3 className="font-black text-neutral-900 text-base">Add New Video Reel</h3>
+                      <h3 className="font-black text-neutral-900 text-base">
+                        {editingReelId ? 'Edit Video Reel' : 'Add New Video Reel'}
+                      </h3>
                     </div>
                     <button 
                       type="button"
@@ -4539,16 +4591,16 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      if (isSubmittingReel) return;
+                      if (isSubmittingReel || isUploadingReelVideo) return;
+                      setReelUploadError('');
 
                       if (!reelTitle.trim() || !reelVideoUrl.trim()) {
-                        alert('দয়া করে রিলের টাইটেল এবং ভিডিও লিংক দিন');
+                        setReelUploadError('দয়া করে রিলের টাইটেল দিন এবং ভিডিও আপলোড করুন অথবা ভিডিও লিংক দিন।');
                         return;
                       }
 
                       setIsSubmittingReel(true);
                       try {
-                        // Calculate final thumbnail: user thumbnail > auto-extracted YouTube thumbnail > captured frame
                         let finalThumb = reelThumbnailUrl.trim();
                         if (!finalThumb) {
                           const ytId = extractYouTubeVideoId(reelVideoUrl);
@@ -4563,20 +4615,36 @@ export function AdminDashboard() {
                           }
                         }
 
-                        await addReel({
-                          title: reelTitle.trim(),
-                          videoUrl: reelVideoUrl.trim(),
-                          thumbnailUrl: finalThumb, // NO unsplash fallback!
-                          productId: reelProductId || undefined,
-                          viewsCount: Math.floor(1200 + Math.random() * 2500),
-                          likesCount: Math.floor(300 + Math.random() * 800),
-                          isActive: true
-                        });
+                        if (editingReelId) {
+                          await updateReel(editingReelId, {
+                            title: reelTitle.trim(),
+                            videoUrl: reelVideoUrl.trim(),
+                            thumbnailUrl: finalThumb,
+                            productId: reelProductId || undefined,
+                          });
+                        } else {
+                          await addReel({
+                            title: reelTitle.trim(),
+                            videoUrl: reelVideoUrl.trim(),
+                            thumbnailUrl: finalThumb,
+                            productId: reelProductId || undefined,
+                            viewsCount: Math.floor(1200 + Math.random() * 2500),
+                            likesCount: Math.floor(300 + Math.random() * 800),
+                            isActive: true
+                          });
+                        }
 
+                        setEditingReelId(null);
                         setShowAddReelModal(false);
-                        setToast({ show: true, type: 'success', message: 'ভিডিও রিল সফলভাবে পাবলিশ করা হয়েছে!' });
+                        setToast({
+                          show: true,
+                          type: 'success',
+                          message: editingReelId ? 'ভিডিও রিল সফলভাবে আপডেট করা হয়েছে!' : 'ভিডিও রিল সফলভাবে পাবলিশ করা হয়েছে!'
+                        });
                       } catch (err: any) {
-                        alert('Error saving reel: ' + (err?.message || 'Failed'));
+                        const msg = err?.message || 'ভিডিও রিল সেভ করা যায়নি';
+                        setReelUploadError(msg);
+                        setToast({ show: true, type: 'error', message: msg });
                       } finally {
                         setIsSubmittingReel(false);
                       }
@@ -4599,10 +4667,150 @@ export function AdminDashboard() {
                       />
                     </div>
 
+                    {/* Direct Video File Upload Zone (MP4 / WebM / MOV) */}
+                    <div className="p-3.5 bg-red-50/40 border border-dashed border-[#D71920]/40 rounded-2xl space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-neutral-900 text-xs flex items-center gap-1.5">
+                            <Upload size={13} className="text-[#D71920]" />
+                            <span>সরাসরি ভিডিও ফাইল আপলোড করুন (Upload Video)</span>
+                          </div>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">
+                            MP4, WebM বা MOV ভিডিও সিলেক্ট করুন অথবা নিচে লিংক পেস্ট করুন।
+                          </p>
+                        </div>
+                        <label className={`px-3 py-2 rounded-xl font-bold text-[11px] shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          isUploadingReelVideo
+                            ? 'bg-neutral-200 text-neutral-500 cursor-wait'
+                            : 'bg-[#D71920] hover:bg-[#B9151B] text-white shadow-xs'
+                        }`}>
+                          <Upload size={12} />
+                          <span>{isUploadingReelVideo ? 'Uploading...' : 'ভিডিও বাছুন'}</span>
+                          <input
+                            type="file"
+                            data-testid="reel-video-file-input"
+                            accept="video/mp4,video/webm,video/quicktime,video/*"
+                            disabled={isUploadingReelVideo}
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+
+                              setReelUploadError('');
+                              setIsUploadingReelVideo(true);
+                              setReelUploadProgressText('ভিডিও প্রসেস ও আপলোড হচ্ছে...');
+
+                              try {
+                                // Extract thumbnail frame from selected local video first
+                                if (!reelThumbnailUrl.trim()) {
+                                  try {
+                                    const frame = await captureVideoFrame(file, 0.4);
+                                    setReelThumbnailUrl(frame);
+                                    setThumbnailSourceNote('আপলোড করা ভিডিও থেকে থাম্বনেইল নেওয়া হয়েছে');
+                                  } catch {
+                                    // Non-fatal if frame extraction isn't supported for codec
+                                  }
+                                }
+
+                                // 1. Try Firebase Storage upload with timeout guard
+                                let uploadedUrl: string | null = null;
+                                try {
+                                  const safeName = (file.name || 'reel.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+                                  const sRef = storageRef(storage, `reels/${Date.now()}-${safeName}`);
+                                  uploadedUrl = await new Promise<string>((resolve, reject) => {
+                                    const task = uploadBytesResumable(sRef, file, {
+                                      contentType: file.type || 'video/mp4',
+                                    });
+                                    const stallTimer = setTimeout(() => {
+                                      try { task.cancel(); } catch {}
+                                      reject(new Error('Storage upload timed out'));
+                                    }, 12000);
+                                    task.on(
+                                      'state_changed',
+                                      snap => {
+                                        if (snap.totalBytes > 0) {
+                                          const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                                          setReelUploadProgressText(`স্টোরেজে আপলোড হচ্ছে (${pct}%)...`);
+                                        }
+                                      },
+                                      err => {
+                                        clearTimeout(stallTimer);
+                                        reject(err);
+                                      },
+                                      async () => {
+                                        clearTimeout(stallTimer);
+                                        try {
+                                          const url = await getDownloadURL(task.snapshot.ref);
+                                          resolve(url);
+                                        } catch (urlErr) {
+                                          reject(urlErr);
+                                        }
+                                      }
+                                    );
+                                  });
+                                } catch (storageErr) {
+                                  console.warn('Storage reel upload fallback activated:', storageErr);
+                                  uploadedUrl = null;
+                                }
+
+                                // 2. Fallback: direct inline or browser-compressed video for Firestore
+                                if (!uploadedUrl) {
+                                  if (file.size <= 620 * 1024) {
+                                    setReelUploadProgressText('ভিডিও ডাটাবেজের জন্য প্রস্তুত হচ্ছে...');
+                                    uploadedUrl = await readFileAsDataUrl(file);
+                                  } else {
+                                    setReelUploadProgressText('ভিডিও অপ্টিমাইজ করা হচ্ছে (অল্প সময় লাগবে)...');
+                                    uploadedUrl = await compressVideoFileForFirestore(file, pct => {
+                                      setReelUploadProgressText(`ভিডিও কম্প্রেস হচ্ছে (${pct}%)...`);
+                                    });
+                                  }
+
+                                  if (
+                                    estimateFirestoreJsonBytes({
+                                      videoUrl: uploadedUrl,
+                                      thumbnailUrl: reelThumbnailUrl,
+                                    }) >
+                                    FIRESTORE_SAFE_REEL_MAX_BYTES - 50_000
+                                  ) {
+                                    throw new Error(
+                                      'এই ভিডিও ফাইলটি অনেক বড় হওয়ায় সরাসরি ডাটাবেজে সেভ করা যায়নি। দয়া করে ছোট ভিডিও (১৫-২০ সেকেন্ডের কম বা <600KB) আপলোড করুন অথবা YouTube / Facebook / Google Drive লিংক দিন।'
+                                    );
+                                  }
+                                }
+
+                                setReelVideoUrl(uploadedUrl);
+                                setReelUploadProgressText('ভিডিও সফলভাবে যুক্ত হয়েছে! এখন নিচের Publish Reel বাটনে ক্লিক করুন।');
+                              } catch (err: any) {
+                                setReelUploadProgressText('');
+                                setReelUploadError(err?.message || 'ভিডিও আপলোড করা যায়নি');
+                              } finally {
+                                setIsUploadingReelVideo(false);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {reelUploadProgressText && !reelUploadError && (
+                        <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+                          ✓ {reelUploadProgressText}
+                        </div>
+                      )}
+                      {reelUploadError && (
+                        <div
+                          data-testid="reel-upload-error"
+                          className="text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-2.5 py-1.5 rounded-lg"
+                        >
+                          {reelUploadError}
+                        </div>
+                      )}
+                    </div>
+
                     {/* Video Link / URL with Auto-Thumbnail on input */}
                     <div>
                       <label className="block font-bold text-neutral-700 mb-1 flex items-center justify-between">
-                        <span>ভিডিও লিংক / URL (YouTube Shorts / MP4 / WebM) <span className="text-red-500">*</span></span>
+                        <span>ভিডিও লিংক / URL (YouTube / Facebook / Instagram / Drive / MP4) <span className="text-red-500">*</span></span>
                         {isExtractingThumbnail && (
                           <span className="text-[10px] text-[#D71920] font-bold flex items-center gap-1 animate-pulse">
                             <span className="w-2 h-2 rounded-full bg-[#D71920] animate-ping" />
@@ -4614,15 +4822,15 @@ export function AdminDashboard() {
                         type="text"
                         required
                         data-testid="reel-video-url-input"
-                        placeholder="https://youtube.com/shorts/... অথবা https://.../video.mp4"
-                        value={reelVideoUrl}
+                        placeholder="https://youtube.com/shorts/... বা Facebook / Google Drive / MP4 লিংক"
+                        value={reelVideoUrl.startsWith('data:video/') ? '📹 Uploaded Video Clip (Ready)' : reelVideoUrl}
                         onChange={async (e) => {
                           const val = e.target.value;
                           setReelVideoUrl(val);
+                          setReelUploadError('');
                           const clean = val.trim();
                           if (!clean) return;
 
-                          // Auto-extract YouTube Shorts / YouTube thumbnail
                           const ytId = extractYouTubeVideoId(clean);
                           if (ytId) {
                             const ytThumb = getYouTubeThumbnailUrl(ytId);
@@ -4631,7 +4839,6 @@ export function AdminDashboard() {
                             return;
                           }
 
-                          // Auto-extract frame from direct MP4 / WebM
                           if (isDirectVideoUrl(clean)) {
                             try {
                               setIsExtractingThumbnail(true);
@@ -4648,8 +4855,23 @@ export function AdminDashboard() {
                         }}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 bg-white font-mono text-neutral-900 focus:outline-none focus:border-[#D71920] focus:ring-1 focus:ring-[#D71920]"
                       />
+                      {reelVideoUrl.startsWith('data:video/') && (
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="text-[10px] font-bold text-emerald-700">ভিডিও ফাইল আপলোডের জন্য প্রস্তুত।</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReelVideoUrl('');
+                              setReelUploadProgressText('');
+                            }}
+                            className="text-[10px] text-red-600 hover:underline font-bold cursor-pointer"
+                          >
+                            ভিডিও সরান
+                          </button>
+                        </div>
+                      )}
                       <p className="text-[11px] text-neutral-500 mt-1">
-                        ইউটিউব শর্টস (YouTube Shorts) বা সরাসরি MP4 ভিডিও লিংক পেস্ট করুন।
+                        উপরে ফাইল আপলোড করুন অথবা YouTube Shorts, Facebook Reel, Instagram Reel, Google Drive বা MP4 লিংক দিন।
                       </p>
                     </div>
 
@@ -4692,7 +4914,7 @@ export function AdminDashboard() {
                         </div>
                       ) : (
                         <div className="text-[11px] text-neutral-500 leading-relaxed">
-                          ভিডিও লিংক দিলে এই ভিডিও থেকেই অটোমেটিক্যালি থাম্বনেইল নিয়ে নিবে। আলাদা কোনো থাম্বনেইল না দিলে কোনো ডামি ছবি আসবে না।
+                          ভিডিও আপলোড বা লিংক দিলে এই ভিডিও থেকেই অটোমেটিক্যালি থাম্বনেইল নিয়ে নিবে। চাইলে নিচে কাস্টম কভার ছবি আপলোড করতে পারেন।
                         </div>
                       )}
 
@@ -4709,11 +4931,11 @@ export function AdminDashboard() {
                               const file = e.target.files?.[0];
                               if (file) {
                                 try {
-                                  const compressed = await compressImageFile(file, 720, 1280, 0.82);
+                                  const compressed = await compressImageFile(file, 480, 720, 0.78);
                                   setReelThumbnailUrl(compressed);
                                   setThumbnailSourceNote('কাস্টম কভার ছবি আপলোড করা হয়েছে');
                                 } catch (err: any) {
-                                  alert('Image error: ' + err.message);
+                                  setReelUploadError('Image error: ' + err.message);
                                 }
                               }
                             }}
@@ -4748,6 +4970,7 @@ export function AdminDashboard() {
                         const filtered = searchProductsForReel(products, reelProductSearchQuery);
 
                         if (linked) {
+                          const linkedDisplayPrice = resolveLowestVariantPricing(linked).price;
                           return (
                             <div className="p-3 bg-red-50/70 border border-red-200 rounded-2xl flex items-center justify-between gap-3 shadow-2xs">
                               <div className="flex items-center gap-2.5 min-w-0">
@@ -4759,7 +4982,7 @@ export function AdminDashboard() {
                                 <div className="min-w-0">
                                   <div className="text-xs font-bold text-neutral-900 truncate">{linked.title}</div>
                                   <div className="text-[11px] text-neutral-500 truncate">
-                                    {linked.author || linked.category} • <strong className="text-[#D71920]">৳{linked.price}</strong>
+                                    {linked.author || linked.category} • <strong className="text-[#D71920]">৳{linkedDisplayPrice}</strong>
                                   </div>
                                 </div>
                               </div>
@@ -4836,7 +5059,9 @@ export function AdminDashboard() {
                                         </div>
                                       </div>
                                     </div>
-                                    <span className="text-xs font-black text-[#D71920] shrink-0">৳{p.price}</span>
+                                    <span className="text-xs font-black text-[#D71920] shrink-0">
+                                      ৳{resolveLowestVariantPricing(p).price}
+                                    </span>
                                   </button>
                                 ))
                               )}
@@ -4857,17 +5082,17 @@ export function AdminDashboard() {
                       </button>
                       <button 
                         type="submit" 
-                        disabled={isSubmittingReel}
+                        disabled={isSubmittingReel || isUploadingReelVideo}
                         data-testid="submit-reel-btn"
                         className="px-5 py-2 bg-[#D71920] hover:bg-[#B9151B] disabled:opacity-50 text-white font-bold rounded-xl shadow-md cursor-pointer flex items-center gap-1.5 transition-all"
                       >
                         {isSubmittingReel ? (
                           <>
                             <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            <span>Publishing...</span>
+                            <span>{editingReelId ? 'Updating...' : 'Publishing...'}</span>
                           </>
                         ) : (
-                          <span>Publish Reel</span>
+                          <span>{editingReelId ? 'Update Reel' : 'Publish Reel'}</span>
                         )}
                       </button>
                     </div>
@@ -6909,6 +7134,19 @@ export function AdminDashboard() {
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-[#D71920]"
                               />
                             </div>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                              Below Series Text (Optional — e.g. Translator / Special Note)
+                            </label>
+                            <input
+                              type="text"
+                              data-testid="admin-input-series-note"
+                              placeholder="e.g. Translator: Rina Hossain বা অনুবাদ: ... (ফাঁকা রাখলে দেখাবে না)"
+                              value={prodSeriesNote}
+                              onChange={e => setProdSeriesNote(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920]"
+                            />
                           </div>
                         </div>
 

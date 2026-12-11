@@ -16,6 +16,7 @@ import {
   buildSyncedAuthorsAndPublishers,
   parseCustomBookDetails,
   serializeCustomBookDetails,
+  sortAuthorsByBookCount,
 } from './publisherAndDeliveryHelpers';
 import { Author, Product, Publisher } from '../types';
 
@@ -505,3 +506,31 @@ test('resolveBookBylineParts strictly reflects only explicitly set writer and pu
   });
 });
 
+test('sortAuthorsByBookCount sorts authors descending by catalog book count and preserves order on ties', () => {
+  const inputAuthors: Author[] = [
+    { id: 'a-1', name: 'Writer One', bio: '', booksCount: 99 },
+    { id: 'a-2', name: 'Writer ThreeBooks', bio: '', booksCount: 0 },
+    { id: 'a-3', name: 'Writer Zero', bio: '', booksCount: 5 },
+    { id: 'a-4', name: 'Writer TwoBooks', bio: '', booksCount: 1 },
+    { id: 'a-5', name: 'Writer OneTie', bio: '', booksCount: 10 },
+  ];
+
+  const catalogProducts: Product[] = [
+    makeBook('p1', 'Writer One', 'Pub'),
+    makeBook('p2', 'Writer ThreeBooks', 'Pub'),
+    makeBook('p3', 'writer threebooks', 'Pub'),
+    makeBook('p4', 'Writer ThreeBooks', 'Pub'),
+    makeBook('p5', 'Writer TwoBooks', 'Pub'),
+    makeBook('p6', 'Writer TwoBooks', 'Pub'),
+    makeBook('p7', 'Writer OneTie', 'Pub'),
+    makeBook('st-ignore', 'Writer Zero', 'Pub', 'stationery'),
+  ];
+
+  const sorted = sortAuthorsByBookCount(inputAuthors, catalogProducts);
+  assert.deepEqual(
+    sorted.map(a => a.id),
+    ['a-2', 'a-4', 'a-1', 'a-5', 'a-3']
+  );
+  // Ensure source array was not mutated
+  assert.equal(inputAuthors[0].id, 'a-1');
+});

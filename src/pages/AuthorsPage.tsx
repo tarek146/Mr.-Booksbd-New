@@ -3,7 +3,7 @@ import { useStore } from '../context/StoreContext';
 import { AuthorsPageSkeleton } from '../components/SkeletonScreens';
 import { shouldShowSkeletonScreen } from '../utils/instantStoreCache';
 import { Award, ArrowRight } from 'lucide-react';
-import { countBooksForAuthor } from '../utils/publisherAndDeliveryHelpers';
+import { countBooksForAuthor, sortAuthorsByBookCount } from '../utils/publisherAndDeliveryHelpers';
 
 export function AuthorsPage() {
   const { authors, products, isLoading, isStoreHydrated, settings, setActivePage, setSearchQuery } = useStore();
@@ -31,8 +31,8 @@ export function AuthorsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {authors.map(author => {
+        <div data-testid="authors-page-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {sortAuthorsByBookCount(authors, products).map(author => {
             const liveCount = countBooksForAuthor(author, products);
             return (
             <div 

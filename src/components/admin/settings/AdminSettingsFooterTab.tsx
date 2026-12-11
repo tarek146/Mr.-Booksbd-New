@@ -539,6 +539,13 @@ export const AdminSettingsFooterTab: React.FC<SettingsFormTabProps> = ({
             />
             <input
               type="text"
+              value={settingsForm.subscriptionSubtitle || ''}
+              onChange={e => setSettingsForm(prev => ({ ...prev, subscriptionSubtitle: e.target.value }))}
+              placeholder="Subscription subtitle"
+              className={S_INPUT}
+            />
+            <input
+              type="text"
               value={settingsForm.subscriptionDiscountBadge || ''}
               onChange={e => setSettingsForm(prev => ({ ...prev, subscriptionDiscountBadge: e.target.value }))}
               placeholder="Promo badge text"
@@ -561,6 +568,13 @@ export const AdminSettingsFooterTab: React.FC<SettingsFormTabProps> = ({
               value={settingsForm.trackingTitle || ''}
               onChange={e => setSettingsForm(prev => ({ ...prev, trackingTitle: e.target.value }))}
               placeholder="Tracking heading"
+              className={S_INPUT}
+            />
+            <input
+              type="text"
+              value={settingsForm.trackingSubtitle || ''}
+              onChange={e => setSettingsForm(prev => ({ ...prev, trackingSubtitle: e.target.value }))}
+              placeholder="Tracking subtitle"
               className={S_INPUT}
             />
           </div>

@@ -219,29 +219,33 @@ export function Footer() {
                   type="button"
                   data-testid="strip-option-vip"
                   onClick={() => setActiveStripModal('vip')}
-                  className={`h-full border rounded-xl p-2 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
+                  className={`h-full border rounded-xl p-1.5 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
                     isDark
                       ? 'bg-[#121722] border-[#222D3E] hover:border-[#D71920]/60'
                       : 'bg-white border-gray-200/90 hover:border-[#D71920]/50 shadow-2xs hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0 w-full sm:w-auto">
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-red-50 dark:bg-red-950/40 text-[#D71920] border border-red-100 dark:border-red-900/40 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Gift size={14} />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className={`font-black text-[10px] sm:text-xs tracking-tight leading-tight whitespace-nowrap truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                        <span className="sm:hidden">VIP Club</span>
-                        <span className="hidden sm:inline">{(settings.subscriptionTitle || 'VIP Readers Club').replace(/Join MR\. BOOKS Readers Club/i, 'VIP Club').replace(/BOOKSReaders/g, 'BOOKS Readers')}</span>
+                    <div className="min-w-0 w-full sm:w-auto">
+                      <h3
+                        data-testid="strip-vip-title"
+                        className={`font-black text-[9.5px] sm:text-xs tracking-tight leading-tight line-clamp-2 sm:line-clamp-1 sm:whitespace-nowrap sm:truncate break-words ${isDark ? 'text-white' : 'text-gray-900'}`}
+                      >
+                        {(settings.subscriptionTitle || 'VIP Readers Club').replace(/Join MR\. BOOKS Readers Club/i, 'VIP Club').replace(/BOOKSReaders/g, 'BOOKS Readers')}
                       </h3>
                       <p className={`hidden sm:block text-[10px] truncate mt-0.5 ${isDark ? 'text-zinc-400' : 'text-gray-500'}`}>
-                        Exclusive book alerts & gifts
+                        {settings.subscriptionSubtitle || 'Exclusive book alerts & gifts'}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[10px] font-extrabold text-[#D71920] bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
-                    <span className="sm:hidden">10% OFF</span>
-                    <span className="hidden sm:inline">{settings.subscriptionDiscountBadge || '10% OFF'}</span>
+                  <span
+                    data-testid="strip-vip-badge"
+                    className="inline-flex items-center justify-center gap-0.5 text-[8px] sm:text-[10px] leading-tight font-extrabold text-[#D71920] bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/40 px-1.5 sm:px-2 py-0.5 rounded-full max-w-full sm:shrink-0 whitespace-normal sm:whitespace-nowrap text-center break-words"
+                  >
+                    {settings.subscriptionDiscountBadge || '10% OFF'}
                   </span>
                 </button>
               )}
@@ -252,27 +256,30 @@ export function Footer() {
                   type="button"
                   data-testid="strip-option-track"
                   onClick={() => setActiveStripModal('track')}
-                  className={`h-full border rounded-xl p-2 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
+                  className={`h-full border rounded-xl p-1.5 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
                     isDark
                       ? 'bg-[#121722] border-[#222D3E] hover:border-emerald-500/50'
                       : 'bg-white border-gray-200/90 hover:border-emerald-400 shadow-2xs hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0 w-full sm:w-auto">
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Truck size={14} />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className={`font-black text-[10px] sm:text-xs tracking-tight leading-tight whitespace-nowrap truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                        Track Order
+                    <div className="min-w-0 w-full sm:w-auto">
+                      <h3
+                        data-testid="strip-track-title"
+                        className={`font-black text-[9.5px] sm:text-xs tracking-tight leading-tight line-clamp-2 sm:line-clamp-1 sm:whitespace-nowrap sm:truncate break-words ${isDark ? 'text-white' : 'text-gray-900'}`}
+                      >
+                        {settings.trackingTitle || 'Track Order'}
                       </h3>
                       <p className={`hidden sm:block text-[10px] truncate mt-0.5 ${isDark ? 'text-zinc-400' : 'text-gray-500'}`}>
-                        Live parcel delivery status
+                        {settings.trackingSubtitle || 'Live parcel delivery status'}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[8.5px] sm:text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="inline-flex items-center justify-center gap-1 text-[8px] sm:text-[10px] leading-tight font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 px-1.5 sm:px-2 py-0.5 rounded-full max-w-full sm:shrink-0 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                     <span>Live</span>
                   </span>
                 </button>
@@ -284,27 +291,32 @@ export function Footer() {
                   type="button"
                   data-testid="strip-option-coupons"
                   onClick={() => setActiveStripModal('coupons')}
-                  className={`h-full border rounded-xl p-2 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
+                  className={`h-full border rounded-xl p-1.5 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
                     isDark
                       ? 'bg-[#121722] border-[#222D3E] hover:border-amber-500/50'
                       : 'bg-white border-gray-200/90 hover:border-amber-400 shadow-2xs hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0 w-full sm:w-auto">
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-900/40 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <TicketPercent size={14} />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className={`font-black text-[10px] sm:text-xs tracking-tight leading-tight whitespace-nowrap truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                        <span className="sm:hidden">Coupons</span>
-                        <span className="hidden sm:inline">{settings.couponsTitle || 'Coupons'}</span>
+                    <div className="min-w-0 w-full sm:w-auto">
+                      <h3
+                        data-testid="strip-coupons-title"
+                        className={`font-black text-[9.5px] sm:text-xs tracking-tight leading-tight line-clamp-2 sm:line-clamp-1 sm:whitespace-nowrap sm:truncate break-words ${isDark ? 'text-white' : 'text-gray-900'}`}
+                      >
+                        {settings.couponsTitle || 'Coupons'}
                       </h3>
                       <p className={`hidden sm:block text-[10px] truncate mt-0.5 ${isDark ? 'text-zinc-400' : 'text-gray-500'}`}>
                         {activeCouponsList.length} active discount offers
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[10px] font-extrabold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
+                  <span
+                    data-testid="strip-coupons-badge"
+                    className="inline-flex items-center justify-center gap-0.5 text-[8px] sm:text-[10px] leading-tight font-extrabold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 px-1.5 sm:px-2 py-0.5 rounded-full max-w-full sm:shrink-0 whitespace-normal sm:whitespace-nowrap text-center break-words"
+                  >
                     {activeCouponsList.length === 0 ? '0 Offers' : (settings.couponsBadge || `${activeCouponsList.length} Offers`)}
                   </span>
                 </button>
@@ -316,20 +328,22 @@ export function Footer() {
                   type="button"
                   data-testid="strip-option-policy"
                   onClick={() => setActiveStripModal('policy')}
-                  className={`h-full border rounded-xl p-2 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
+                  className={`h-full border rounded-xl p-1.5 sm:p-3 transition-all flex flex-col sm:flex-row items-center sm:items-center justify-between gap-1 sm:gap-2.5 group cursor-pointer active:scale-[0.98] text-center sm:text-left min-w-0 ${
                     isDark
                       ? 'bg-[#121722] border-[#222D3E] hover:border-blue-500/50'
                       : 'bg-white border-gray-200/90 hover:border-blue-400 shadow-2xs hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 min-w-0 w-full sm:w-auto">
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200/70 dark:border-blue-900/40 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <RefreshCw size={14} />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className={`font-black text-[10px] sm:text-xs tracking-tight leading-tight whitespace-nowrap truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                        <span className="sm:hidden">Policy</span>
-                        <span className="hidden sm:inline">{settings.policyTitle || 'Cancel & Exchange'}</span>
+                    <div className="min-w-0 w-full sm:w-auto">
+                      <h3
+                        data-testid="strip-policy-title"
+                        className={`font-black text-[9.5px] sm:text-xs tracking-tight leading-tight line-clamp-2 sm:line-clamp-1 sm:whitespace-nowrap sm:truncate break-words ${isDark ? 'text-white' : 'text-gray-900'}`}
+                      >
+                        {settings.policyTitle || 'Cancel & Exchange'}
                       </h3>
                       <p
                         data-testid="footer-policy-subtitle"
@@ -341,9 +355,11 @@ export function Footer() {
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[10px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200/70 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
-                    <span className="sm:hidden">{settings.policyBadge || 'Policy'}</span>
-                    <span className="hidden sm:inline">{settings.policyBadge || 'Policy'}</span>
+                  <span
+                    data-testid="strip-policy-badge"
+                    className="inline-flex items-center justify-center gap-0.5 text-[8px] sm:text-[10px] leading-tight font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200/70 px-1.5 sm:px-2 py-0.5 rounded-full max-w-full sm:shrink-0 whitespace-normal sm:whitespace-nowrap text-center break-words"
+                  >
+                    {settings.policyBadge || 'Policy'}
                   </span>
                 </button>
               )}

@@ -24,6 +24,7 @@ import {
   resolveContainerAspectRatio,
   getProductImageLayoutClasses,
 } from '../utils/productImageLayoutHelpers';
+import { resolveLowestVariantPricing } from '../utils/productPriceHelpers';
 
 interface ProductCardProps {
   product: Product;
@@ -94,11 +95,12 @@ export function ProductCard({ product }: ProductCardProps) {
     return () => clearInterval(timer);
   }, [product.variants]);
 
-  const discountPercent = product.previousPrice && product.previousPrice > product.price
-    ? Math.round(((product.previousPrice - product.price) / product.previousPrice) * 100)
-    : 0;
+  const lowestPricing = resolveLowestVariantPricing(product);
+  const displayPrice = lowestPricing.price;
+  const displayPreviousPrice = lowestPricing.previousPrice;
+  const discountPercent = lowestPricing.discountPercent;
 
-  const currentVariant = product.variants[0] || { id: 'v1', name: 'Standard', price: product.price, stock: product.stock, sku: product.sku };
+  const currentVariant = lowestPricing.lowestVariant || { id: 'v1', name: 'Standard', price: displayPrice, stock: product.stock, sku: product.sku };
   const seriesInfo = resolveProductSeriesInfo(product);
 
   const isOutOfStock = product.stock <= 0;
@@ -388,9 +390,9 @@ export function ProductCard({ product }: ProductCardProps) {
         <div>
           <div className="flex items-center justify-between pt-1 border-t border-neutral-100/90 mb-1.5">
             <div className="flex items-baseline gap-1">
-              <span className="text-xs sm:text-sm font-black text-[#171717] tabular-nums">৳{product.price}</span>
-              {product.previousPrice && product.previousPrice > product.price && (
-                <span className="text-[9px] sm:text-[10px] text-neutral-400 line-through tabular-nums">৳{product.previousPrice}</span>
+              <span data-testid="product-card-price" className="text-xs sm:text-sm font-black text-[#171717] tabular-nums">৳{displayPrice}</span>
+              {displayPreviousPrice && displayPreviousPrice > displayPrice && (
+                <span className="text-[9px] sm:text-[10px] text-neutral-400 line-through tabular-nums">৳{displayPreviousPrice}</span>
               )}
             </div>
 

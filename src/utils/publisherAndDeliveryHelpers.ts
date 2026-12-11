@@ -125,6 +125,33 @@ export function countBooksForAuthor(
 }
 
 /**
+ * Sorts authors descending by their live catalog book count (highest book count first),
+ * preserving original order when counts are tied. Does not mutate the source array.
+ */
+export function sortAuthorsByBookCount<T extends Author>(
+  authors: T[],
+  products: Product[]
+): T[] {
+  if (!Array.isArray(authors) || authors.length <= 1) {
+    return Array.isArray(authors) ? [...authors] : [];
+  }
+
+  return authors
+    .map((author, index) => ({
+      author,
+      index,
+      liveCount: countBooksForAuthor(author, products),
+    }))
+    .sort((a, b) => {
+      if (b.liveCount !== a.liveCount) {
+        return b.liveCount - a.liveCount;
+      }
+      return a.index - b.index;
+    })
+    .map(entry => entry.author);
+}
+
+/**
  * Merges configured authors from Firestore with any custom writer names present on books
  * in the catalog, computing exact real-time book counts automatically.
  */

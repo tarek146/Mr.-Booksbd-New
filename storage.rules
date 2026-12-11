@@ -21,6 +21,13 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024; // 5 MB max
     }
 
+    function isReelMediaFile() {
+      return (
+        request.resource.contentType.matches('video/(mp4|webm|quicktime|ogg|x-m4v)') ||
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)')
+      ) && request.resource.size < 50 * 1024 * 1024; // 50 MB max
+    }
+
     // Public catalog images (Products, Categories, Authors, Banners, Settings)
     // Read: anyone can view
     // Write: only authenticated Admin can upload or delete
@@ -45,6 +52,12 @@ service firebase.storage {
     match /banners/{allPaths=**} {
       allow read: if true;
       allow write: if isAdmin() && isImageFile();
+      allow delete: if isAdmin();
+    }
+
+    match /reels/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() && isReelMediaFile();
       allow delete: if isAdmin();
     }
 
