@@ -122,6 +122,10 @@ import {
 import { getInitialTheme, persistThemeChoice, applyThemeToDom, toggleTheme as toggleThemeHelper } from '../utils/themeHelpers';
 import { mergeLiveChatMessages } from '../utils/chatSoundAndValidation';
 import { extractSeriesFromSearch, buildBooksPathWithSeries, normalizeSeriesName } from '../utils/bookSeriesHelpers';
+import {
+  isLegacyDefaultWeightNote,
+  shouldSyncProductWithGlobalDeliveryRates,
+} from '../utils/publisherAndDeliveryHelpers';
 
 if (typeof window !== 'undefined') {
   clearLegacyV2CachedSlices();
@@ -4011,12 +4015,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       siteSettingsPatch.authorInfo = homeConfigMirror.showAuthors;
     }
 
+    const nextMergedSettings: StoreSettings = {
+      ...settingsRef.current,
+      ...sanitized,
+    };
+
+    const hasDeliveryRateUpdate =
+      sanitized.insideDhakaCharge !== undefined ||
+      sanitized.subAreaCharge !== undefined ||
+      sanitized.outsideDhakaCharge !== undefined ||
+      sanitized.sundarbanDeliveryCharge !== undefined ||
+      sanitized.extraWeightChargePerKg !== undefined;
+
+    const syncedInside = nextMergedSettings.insideDhakaCharge ?? 60;
+    const syncedSubArea = nextMergedSettings.subAreaCharge ?? 90;
+    const syncedOutside = nextMergedSettings.outsideDhakaCharge ?? 120;
+    const syncedHub = nextMergedSettings.sundarbanDeliveryCharge ?? 120;
+
     // Optimistic state & local cache update for zero-latency UI response
+    settingsRef.current = nextMergedSettings;
     setSettings(prev => {
       const next = { ...prev, ...sanitized };
       writeCachedSlice('settings', next);
       return next;
     });
+
+    const productsToSync: Product[] = [];
+    if (hasDeliveryRateUpdate && productsRef.current.length > 0) {
+      const nextProducts = productsRef.current.map(p => {
+        if (!shouldSyncProductWithGlobalDeliveryRates(p)) {
+          return p;
+        }
+        const shouldClearLegacyWeight = isLegacyDefaultWeightNote(p.weightNote);
+        const updated: Product = {
+          ...p,
+          deliveryChargeType: 'standard',
+          insideDhakaFee: syncedInside,
+          homeDeliveryFee: syncedInside,
+          subAreaFee: syncedSubArea,
+          outsideDhakaFee: syncedOutside,
+          sundarbanDeliveryFee: syncedHub,
+          ...(shouldClearLegacyWeight ? { weightNote: '' } : {}),
+        };
+        productsToSync.push(updated);
+        return updated;
+      });
+      if (productsToSync.length > 0) {
+        productsRef.current = nextProducts;
+        setProducts(nextProducts);
+        writeCachedSlice('products', nextProducts);
+        markProductsCacheInitialized();
+      }
+    }
+
     if (homeConfigMirror) {
       setHomeConfig(prev => {
         const next = resolveHomeConfig({ ...prev, ...homeConfigMirror });
@@ -4039,6 +4090,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const cleaned = cleanForFirestore(sanitized);
       await setDoc(doc(db, 'settings', 'general'), cleaned, { merge: true });
+      if (hasDeliveryRateUpdate && productsToSync.length > 0) {
+        const chunkSize = 400;
+        for (let i = 0; i < productsToSync.length; i += chunkSize) {
+          const chunk = productsToSync.slice(i, i + chunkSize);
+          const batch = writeBatch(db);
+          chunk.forEach(p => {
+            batch.set(
+              doc(db, 'products', p.id),
+              cleanForFirestore({
+                deliveryChargeType: 'standard',
+                insideDhakaFee: syncedInside,
+                homeDeliveryFee: syncedInside,
+                subAreaFee: syncedSubArea,
+                outsideDhakaFee: syncedOutside,
+                sundarbanDeliveryFee: syncedHub,
+                ...(isLegacyDefaultWeightNote(p.weightNote) ? { weightNote: '' } : {}),
+              }),
+              { merge: true }
+            );
+          });
+          await batch.commit();
+        }
+      }
       if (homeConfigMirror) {
         await setDoc(
           doc(db, 'settings', 'homeConfig'),

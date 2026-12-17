@@ -53,7 +53,7 @@ export const AdminSettingsShippingTab: React.FC<AdminSettingsShippingTabProps> =
       <div className="p-4 sm:px-5 space-y-4">
         <SettingsSectionHeader
           title="Delivery Rates & Payment Accounts"
-          description="Set flat regional delivery rates, free shipping minimum, weight surcharge, and manage active payment gateways."
+          description="Set flat regional delivery rates, free shipping minimum, and weight surcharge — saving here automatically updates all standard products."
           action={
             <button
               type="button"

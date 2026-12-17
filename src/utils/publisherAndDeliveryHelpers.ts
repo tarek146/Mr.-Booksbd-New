@@ -500,9 +500,14 @@ export interface ResolvedProductDeliveryTiming {
   timerHours: number;
 }
 
+export const DEFAULT_DELIVERY_TIMING_TITLE = 'Delivery Deadline';
+export const LEGACY_DEFAULT_WEIGHT_NOTE =
+  'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.';
+
 const LEGACY_BENGALI_DELIVERY_DEFAULTS: Record<string, string> = {
-  'ডেলিভারি টাইমিং (Delivery Timing)': 'Delivery Timing',
-  'ডেলিভারি টাইমিং': 'Delivery Timing',
+  'ডেলিভারি টাইমিং (Delivery Timing)': 'Delivery Deadline',
+  'ডেলিভারি টাইমিং': 'Delivery Deadline',
+  'Delivery Timing': 'Delivery Deadline',
   '২-৩ কার্যদিবস (2-3 Days)': '2-3 Business Days',
   '২-৩ কার্যদিবস': '2-3 Business Days',
   '১-২ কার্যদিবস (1-2 Days)': '1-2 Business Days',
@@ -531,12 +536,12 @@ function normalizeDeliveryCopy(value: string | undefined, fallback: string): str
 }
 
 /**
- * Resolves customizable per-book delivery timing details with crisp English defaults
- * so every book can have its own custom delivery timing configured from Admin Panel.
+ * Resolves customizable per-book delivery deadline details with crisp English defaults
+ * so every book displays Delivery Deadline (and legacy 'Delivery Timing' titles auto-upgrade).
  */
 export function resolveProductDeliveryTiming(product: Partial<Product>): ResolvedProductDeliveryTiming {
   const estimateBadge = normalizeDeliveryCopy(product.deliveryEstimate, '2-3 Business Days');
-  const title = normalizeDeliveryCopy(product.deliveryTimingTitle, 'Delivery Timing');
+  const title = normalizeDeliveryCopy(product.deliveryTimingTitle, DEFAULT_DELIVERY_TIMING_TITLE);
   const insideDhaka = normalizeDeliveryCopy(product.insideDhakaDelivery, '24-48 Hours (1-2 Days)');
   const outsideFallback = (product.deliveryEstimate || '').trim()
     ? estimateBadge
@@ -556,6 +561,98 @@ export function resolveProductDeliveryTiming(product: Partial<Product>): Resolve
     outsideDhaka,
     note,
     timerHours,
+  };
+}
+
+export interface GlobalDeliveryFeeSettings {
+  insideDhakaCharge?: number;
+  subAreaCharge?: number;
+  outsideDhakaCharge?: number;
+  sundarbanDeliveryCharge?: number;
+  extraWeightChargePerKg?: number;
+}
+
+export interface ResolvedProductDeliveryFees {
+  insideDhakaFee: number;
+  subAreaFee: number;
+  outsideDhakaFee: number;
+  sundarbanDeliveryFee: number;
+  extraWeightChargePerKg: number;
+  isFreeDelivery: boolean;
+  isCustomRate: boolean;
+}
+
+export function isLegacyDefaultWeightNote(note?: string): boolean {
+  const trimmed = (note || '').trim();
+  return !trimmed || trimmed === LEGACY_DEFAULT_WEIGHT_NOTE;
+}
+
+/**
+ * Returns true when a product inherits global delivery charges from StoreSettings.
+ * Free-delivery products and explicit custom-rate products retain their per-product setting.
+ */
+export function shouldSyncProductWithGlobalDeliveryRates(product?: Partial<Product> | null): boolean {
+  if (!product) return true;
+  if (product.isFreeDelivery === true || product.deliveryChargeType === 'free') {
+    return false;
+  }
+  if (product.deliveryChargeType === 'custom') {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Resolves the effective zone delivery charges for a product.
+ * Standard/default products ALWAYS follow global StoreSettings so updating global rates
+ * in Admin Settings -> Payment & Shipping immediately updates all products across the store.
+ */
+export function resolveProductDeliveryFees(
+  product: Partial<Product> | null | undefined,
+  settings: GlobalDeliveryFeeSettings
+): ResolvedProductDeliveryFees {
+  const globalInside = settings.insideDhakaCharge ?? 60;
+  const globalSubArea = settings.subAreaCharge ?? 90;
+  const globalOutside = settings.outsideDhakaCharge ?? 120;
+  const globalHub = settings.sundarbanDeliveryCharge ?? 120;
+  const globalExtraWeight = settings.extraWeightChargePerKg ?? 20;
+
+  if (product?.isFreeDelivery === true || product?.deliveryChargeType === 'free') {
+    return {
+      insideDhakaFee: 0,
+      subAreaFee: 0,
+      outsideDhakaFee: 0,
+      sundarbanDeliveryFee: 0,
+      extraWeightChargePerKg: 0,
+      isFreeDelivery: true,
+      isCustomRate: false,
+    };
+  }
+
+  if (product?.deliveryChargeType === 'custom') {
+    const flatCustom =
+      typeof product.customDeliveryFee === 'number' && product.customDeliveryFee > 0
+        ? product.customDeliveryFee
+        : undefined;
+    return {
+      insideDhakaFee: product.insideDhakaFee ?? product.homeDeliveryFee ?? flatCustom ?? globalInside,
+      subAreaFee: product.subAreaFee ?? flatCustom ?? globalSubArea,
+      outsideDhakaFee: product.outsideDhakaFee ?? flatCustom ?? globalOutside,
+      sundarbanDeliveryFee: product.sundarbanDeliveryFee ?? flatCustom ?? globalHub,
+      extraWeightChargePerKg: globalExtraWeight,
+      isFreeDelivery: false,
+      isCustomRate: true,
+    };
+  }
+
+  return {
+    insideDhakaFee: globalInside,
+    subAreaFee: globalSubArea,
+    outsideDhakaFee: globalOutside,
+    sundarbanDeliveryFee: globalHub,
+    extraWeightChargePerKg: globalExtraWeight,
+    isFreeDelivery: false,
+    isCustomRate: false,
   };
 }
 

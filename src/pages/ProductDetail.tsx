@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import {
   resolveProductDeliveryTiming,
+  resolveProductDeliveryFees,
+  isLegacyDefaultWeightNote,
   buildEnrichedPublishersList,
   resolveProductPublisherInfo,
   resolveBookBylineParts,
@@ -824,7 +826,7 @@ export function ProductDetail() {
                 </a>
               </div>
 
-              {/* Minimal Hairline Accordion: Description, Book Details, Delivery Timing, Reviews */}
+              {/* Minimal Hairline Accordion: Description, Book Details, Delivery Deadline, Reviews */}
               <div
                 data-testid="product-detail-accordions"
                 className="pt-1.5"
@@ -1098,13 +1100,14 @@ export function ProductDetail() {
                   )}
                 </div>
 
-                {/* Section 3: Delivery Timing */}
+                {/* Section 3: Delivery Deadline */}
                 {siteSettings.deliveryTimingDisplay !== false && (() => {
                   const deliveryTiming = resolveProductDeliveryTiming(product);
-                  const insideFee = product.insideDhakaFee || product.homeDeliveryFee || settings.insideDhakaCharge || 60;
-                  const outsideFee = product.outsideDhakaFee || settings.outsideDhakaCharge || 120;
-                  const subAreaFee = product.subAreaFee || settings.subAreaCharge || 90;
-                  const sundarbanFee = product.sundarbanDeliveryFee || settings.sundarbanDeliveryCharge || 120;
+                  const deliveryFees = resolveProductDeliveryFees(product, settings);
+                  const insideFee = deliveryFees.insideDhakaFee;
+                  const outsideFee = deliveryFees.outsideDhakaFee;
+                  const subAreaFee = deliveryFees.subAreaFee;
+                  const sundarbanFee = deliveryFees.sundarbanDeliveryFee;
 
                   return (
                     <div data-testid="product-detail-delivery-accordion">
@@ -1159,7 +1162,7 @@ export function ProductDetail() {
 
                           {/* Courier & Area Charges */}
                           <div className="py-2.5">
-                            {product.isFreeDelivery ? (
+                            {deliveryFees.isFreeDelivery ? (
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="text-neutral-500">Delivery Charge</span>
                                 <span className="font-semibold text-emerald-700 tabular-nums">Free Delivery (৳0)</span>
@@ -1195,11 +1198,11 @@ export function ProductDetail() {
                                 Target dispatch: {deliveryTiming.timerHours}h
                               </span>
                             </div>
-                            {!product.isFreeDelivery && (
+                            {!deliveryFees.isFreeDelivery && (
                               <p className="text-neutral-500">
-                                {product.weightNote && product.weightNote.trim()
+                                {!isLegacyDefaultWeightNote(product.weightNote)
                                   ? product.weightNote
-                                  : `Weight-based extra charge: ৳${settings.extraWeightChargePerKg ?? 20} added per extra kg/item.`}
+                                  : `Weight-based extra charge: ৳${deliveryFees.extraWeightChargePerKg} added per extra kg/item.`}
                               </p>
                             )}
                           </div>

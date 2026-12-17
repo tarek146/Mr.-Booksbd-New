@@ -153,11 +153,11 @@ export const BOOK_SCHEMA_FIELDS: CsvFieldDef[] = [
   },
   {
     key: 'deliveryEstimate',
-    label: 'Delivery Timing',
+    label: 'Delivery Deadline',
     labelBn: 'ডেলিভারি সময়',
     type: 'text',
     example: '২-৩ কার্যদিবস',
-    aliases: ['delivery', 'delivery_estimate', 'delivery_time', 'ডেলিভারি']
+    aliases: ['delivery', 'delivery_estimate', 'delivery_time', 'delivery_deadline', 'ডেলিভারি']
   }
 ];
 
@@ -271,11 +271,11 @@ export const STATIONERY_SCHEMA_FIELDS: CsvFieldDef[] = [
   },
   {
     key: 'deliveryEstimate',
-    label: 'Delivery Timing',
+    label: 'Delivery Deadline',
     labelBn: 'ডেলিভারি সময়',
     type: 'text',
     example: '২-৩ কার্যদিবস',
-    aliases: ['delivery', 'delivery_estimate', 'ডেলিভারি']
+    aliases: ['delivery', 'delivery_estimate', 'delivery_deadline', 'ডেলিভারি']
   }
 ];
 
@@ -541,7 +541,7 @@ export function transformRowToProduct(
     deliveryEstimate,
     insideDhakaDelivery: '24-48 Hours (1-2 Days)',
     outsideDhakaDelivery: '2-3 Business Days (Nationwide)',
-    deliveryTimingTitle: 'Delivery Timing',
+    deliveryTimingTitle: 'Delivery Deadline',
     deliveryTimerHours: 48,
     deliveryChargeType: 'standard',
     badge,

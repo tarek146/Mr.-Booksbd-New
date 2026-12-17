@@ -12,6 +12,9 @@ import {
   resolveProductPublisherInfo,
   resolveBookBylineParts,
   resolveProductDeliveryTiming,
+  resolveProductDeliveryFees,
+  isLegacyDefaultWeightNote,
+  shouldSyncProductWithGlobalDeliveryRates,
   resolveAuthorOrPublisherCountPreview,
   buildSyncedAuthorsAndPublishers,
   parseCustomBookDetails,
@@ -51,18 +54,24 @@ test('resolveProductDeliveryTiming normalizes legacy Bengali defaults to English
   };
 
   const normalized = resolveProductDeliveryTiming(legacySavedBook);
-  assert.equal(normalized.title, 'Delivery Timing');
+  assert.equal(normalized.title, 'Delivery Deadline');
   assert.equal(normalized.estimateBadge, '2-3 Business Days');
   assert.equal(normalized.insideDhaka, '24-48 Hours (1-2 Days)');
   assert.equal(normalized.outsideDhaka, '2-3 Business Days (Nationwide)');
   assert.doesNotMatch(normalized.note, /[\u0980-\u09FF]/);
+
+  const legacyEnglishBook: Partial<Product> = {
+    title: 'Old English Title Book',
+    deliveryTimingTitle: 'Delivery Timing',
+  };
+  assert.equal(resolveProductDeliveryTiming(legacyEnglishBook).title, 'Delivery Deadline');
 
   const minimalBook: Partial<Product> = {
     title: 'Himu Omnibus',
   };
 
   const resolved = resolveProductDeliveryTiming(minimalBook);
-  assert.equal(resolved.title, 'Delivery Timing');
+  assert.equal(resolved.title, 'Delivery Deadline');
   assert.equal(resolved.estimateBadge, '2-3 Business Days');
   assert.equal(resolved.insideDhaka, '24-48 Hours (1-2 Days)');
   assert.equal(resolved.timerHours, 48);
@@ -534,3 +543,58 @@ test('sortAuthorsByBookCount sorts authors descending by catalog book count and 
   // Ensure source array was not mutated
   assert.equal(inputAuthors[0].id, 'a-1');
 });
+
+test('resolveProductDeliveryFees automatically updates all standard products when global StoreSettings change', () => {
+  const updatedGlobalSettings = {
+    insideDhakaCharge: 65,
+    subAreaCharge: 100,
+    outsideDhakaCharge: 120,
+    sundarbanDeliveryCharge: 60,
+    extraWeightChargePerKg: 10,
+  };
+
+  // Standard product with stale baked-in 60/90/120 fees from earlier saves MUST use updated global settings
+  const legacyStandardProduct: Partial<Product> = {
+    id: 'p-std',
+    deliveryChargeType: 'standard',
+    insideDhakaFee: 60,
+    subAreaFee: 90,
+    outsideDhakaFee: 120,
+    sundarbanDeliveryFee: 120,
+    weightNote: 'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.',
+  };
+
+  const stdFees = resolveProductDeliveryFees(legacyStandardProduct, updatedGlobalSettings);
+  assert.equal(stdFees.insideDhakaFee, 65);
+  assert.equal(stdFees.subAreaFee, 100);
+  assert.equal(stdFees.outsideDhakaFee, 120);
+  assert.equal(stdFees.sundarbanDeliveryFee, 60);
+  assert.equal(stdFees.extraWeightChargePerKg, 10);
+  assert.equal(stdFees.isFreeDelivery, false);
+  assert.equal(isLegacyDefaultWeightNote(legacyStandardProduct.weightNote), true);
+  assert.equal(shouldSyncProductWithGlobalDeliveryRates(legacyStandardProduct), true);
+
+  // Free delivery product keeps 0
+  const freeProd: Partial<Product> = { id: 'p-free', isFreeDelivery: true, deliveryChargeType: 'free' };
+  const freeFees = resolveProductDeliveryFees(freeProd, updatedGlobalSettings);
+  assert.equal(freeFees.isFreeDelivery, true);
+  assert.equal(freeFees.insideDhakaFee, 0);
+  assert.equal(shouldSyncProductWithGlobalDeliveryRates(freeProd), false);
+
+  // Explicit custom product preserves its custom override
+  const customProd: Partial<Product> = {
+    id: 'p-custom',
+    deliveryChargeType: 'custom',
+    insideDhakaFee: 150,
+    subAreaFee: 180,
+    outsideDhakaFee: 220,
+    sundarbanDeliveryFee: 140,
+  };
+  const customFees = resolveProductDeliveryFees(customProd, updatedGlobalSettings);
+  assert.equal(customFees.insideDhakaFee, 150);
+  assert.equal(customFees.subAreaFee, 180);
+  assert.equal(customFees.outsideDhakaFee, 220);
+  assert.equal(customFees.sundarbanDeliveryFee, 140);
+  assert.equal(shouldSyncProductWithGlobalDeliveryRates(customProd), false);
+});
+

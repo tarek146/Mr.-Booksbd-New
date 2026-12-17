@@ -736,8 +736,12 @@ export function calculateCheckoutPricing({
   if (deliveryType === 'sundarban') {
     resolvedZone = 'sundarban';
     const customSundarbanFee = cart
-      .map(item => (products || []).find(p => p.id === item.productId)?.sundarbanDeliveryFee)
-      .find(fee => fee !== undefined && fee > 0);
+      .map(item => {
+        const p = (products || []).find(pr => pr.id === item.productId);
+        if (p?.deliveryChargeType !== 'custom') return undefined;
+        return p.sundarbanDeliveryFee ?? (p.customDeliveryFee && p.customDeliveryFee > 0 ? p.customDeliveryFee : undefined);
+      })
+      .find(fee => fee !== undefined && fee >= 0);
     baseDelivery = customSundarbanFee ?? (settings.sundarbanDeliveryCharge ?? 120);
   } else {
     const zoneResult = resolveDeliveryZone({
@@ -752,19 +756,28 @@ export function calculateCheckoutPricing({
       const customInside = cart
         .map(item => {
           const p = (products || []).find(pr => pr.id === item.productId);
-          return p?.insideDhakaFee ?? p?.homeDeliveryFee;
+          if (p?.deliveryChargeType !== 'custom') return undefined;
+          return p.insideDhakaFee ?? p.homeDeliveryFee ?? (p.customDeliveryFee && p.customDeliveryFee > 0 ? p.customDeliveryFee : undefined);
         })
-        .find(f => f !== undefined && f > 0);
+        .find(f => f !== undefined && f >= 0);
       baseDelivery = customInside ?? (settings.insideDhakaCharge ?? 60);
     } else if (zoneResult.zone === 'sub_area') {
       const customSub = cart
-        .map(item => (products || []).find(p => p.id === item.productId)?.subAreaFee)
-        .find(f => f !== undefined && f > 0);
+        .map(item => {
+          const p = (products || []).find(pr => pr.id === item.productId);
+          if (p?.deliveryChargeType !== 'custom') return undefined;
+          return p.subAreaFee ?? (p.customDeliveryFee && p.customDeliveryFee > 0 ? p.customDeliveryFee : undefined);
+        })
+        .find(f => f !== undefined && f >= 0);
       baseDelivery = customSub ?? (settings.subAreaCharge ?? 90);
     } else {
       const customOutside = cart
-        .map(item => (products || []).find(p => p.id === item.productId)?.outsideDhakaFee)
-        .find(f => f !== undefined && f > 0);
+        .map(item => {
+          const p = (products || []).find(pr => pr.id === item.productId);
+          if (p?.deliveryChargeType !== 'custom') return undefined;
+          return p.outsideDhakaFee ?? (p.customDeliveryFee && p.customDeliveryFee > 0 ? p.customDeliveryFee : undefined);
+        })
+        .find(f => f !== undefined && f >= 0);
       baseDelivery = customOutside ?? (settings.outsideDhakaCharge ?? 120);
     }
   }

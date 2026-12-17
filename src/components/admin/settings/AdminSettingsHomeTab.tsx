@@ -327,14 +327,14 @@ export const AdminSettingsHomeTab: React.FC<HomeVisibilityTabProps> = ({
 
           <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/40">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-slate-900">Delivery Timing</div>
+              <div className="text-xs font-medium text-slate-900">Delivery Deadline</div>
               <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                Delivery timing block on product pages
+                Delivery deadline block on product pages
               </p>
             </div>
             <SettingsSwitch
               checked={deliveryTimingOn}
-              ariaLabel="Toggle global Delivery Timing section"
+              ariaLabel="Toggle global Delivery Deadline section"
               testId="site-settings-delivery-timing-toggle"
               onChange={async () => {
                 const nextVal = !deliveryTimingOn;
@@ -342,7 +342,7 @@ export const AdminSettingsHomeTab: React.FC<HomeVisibilityTabProps> = ({
                 setToast({
                   show: true,
                   type: 'success',
-                  message: `Delivery Timing ${nextVal ? 'enabled' : 'hidden'}.`,
+                  message: `Delivery Deadline ${nextVal ? 'enabled' : 'hidden'}.`,
                 });
               }}
             />

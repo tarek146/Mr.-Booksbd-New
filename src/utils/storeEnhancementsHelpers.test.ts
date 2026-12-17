@@ -501,4 +501,63 @@ test('resolveDeliveryZone and calculateCheckoutPricing automatically detect admi
   );
 });
 
+test('calculateCheckoutPricing uses updated global StoreSettings for standard products even when legacy product fees exist', () => {
+  const staleStandardBook: Product = {
+    ...sampleBook,
+    id: 'prod-legacy-std',
+    deliveryChargeType: 'standard',
+    insideDhakaFee: 60,
+    subAreaFee: 90,
+    outsideDhakaFee: 120,
+    sundarbanDeliveryFee: 120,
+  };
+
+  const newSettings: Partial<StoreSettings> = {
+    insideDhakaCharge: 65,
+    subAreaCharge: 100,
+    outsideDhakaCharge: 120,
+    sundarbanDeliveryCharge: 60,
+    extraWeightChargePerKg: 10,
+    freeShippingThreshold: 0,
+  };
+
+  const cart: CartItem[] = [
+    {
+      productId: 'prod-legacy-std',
+      variantId: 'v1',
+      title: staleStandardBook.title,
+      variantName: 'Paperback',
+      price: 350,
+      image: 'cover.jpg',
+      quantity: 2,
+      stock: 10,
+      type: 'book',
+    },
+  ];
+
+  const insideRes = calculateCheckoutPricing({
+    cart,
+    products: [staleStandardBook],
+    district: 'Dhaka',
+    city: 'Dhanmondi',
+    deliveryType: 'standard',
+    settings: newSettings,
+  });
+  assert.equal(insideRes.baseDelivery, 65);
+  assert.equal(insideRes.extraWeightCharge, 10);
+  assert.equal(insideRes.deliveryCharge, 75);
+
+  const hubRes = calculateCheckoutPricing({
+    cart,
+    products: [staleStandardBook],
+    district: 'Cumilla',
+    deliveryType: 'sundarban',
+    settings: newSettings,
+  });
+  assert.equal(hubRes.baseDelivery, 60);
+  assert.equal(hubRes.extraWeightCharge, 10);
+  assert.equal(hubRes.deliveryCharge, 70);
+});
+
+
 

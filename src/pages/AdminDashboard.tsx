@@ -702,7 +702,7 @@ export function AdminDashboard() {
   const [prodIsOriginal, setProdIsOriginal] = useState(true);
   const [prodPrintVariants, setProdPrintVariants] = useState('Paperback, Hardcover');
   const [prodDeliveryEstimate, setProdDeliveryEstimate] = useState('2-3 Business Days');
-  const [prodDeliveryTimingTitle, setProdDeliveryTimingTitle] = useState('Delivery Timing');
+  const [prodDeliveryTimingTitle, setProdDeliveryTimingTitle] = useState('Delivery Deadline');
   const [prodInsideDhakaDelivery, setProdInsideDhakaDelivery] = useState('24-48 Hours (1-2 Days)');
   const [prodOutsideDhakaDelivery, setProdOutsideDhakaDelivery] = useState('2-3 Business Days (Nationwide)');
   const [prodDeliveryTimingNote, setProdDeliveryTimingNote] = useState('Order today for fast dispatch with protective bubble-wrap packaging.');
@@ -778,7 +778,7 @@ export function AdminDashboard() {
   const [prodOutsideDhakaFee, setProdOutsideDhakaFee] = useState<number>(120);
   const [prodSubAreaFee, setProdSubAreaFee] = useState<number>(90);
   const [prodSundarbanDeliveryFee, setProdSundarbanDeliveryFee] = useState<number>(120);
-  const [prodWeightNote, setProdWeightNote] = useState('Weight-based extra charge: ৳20 added per extra kg/item when weight increases.');
+  const [prodWeightNote, setProdWeightNote] = useState('');
 
   // In-Form Customer Reviews for this product
   const [inFormReviews, setInFormReviews] = useState<{ id: string; userName: string; rating: number; comment: string; isVerifiedPurchase: boolean; createdAt: number }[]>([]);
@@ -1321,13 +1321,22 @@ export function AdminDashboard() {
         badge: p.badge || 'NEW',
         highlights: p.highlights && p.highlights.length > 0 ? [...p.highlights] : ['১০০% আসল মুদ্রিত বই', 'দ্রুততম ক্যাশ অন ডেলিভারি'],
         deliveryChargeType: p.deliveryChargeType || 'standard',
-        customDeliveryFee: p.customDeliveryFee || 60,
+        customDeliveryFee: p.customDeliveryFee || 0,
+        insideDhakaFee: p.deliveryChargeType === 'custom' ? p.insideDhakaFee : (settings.insideDhakaCharge ?? 60),
+        homeDeliveryFee: p.deliveryChargeType === 'custom' ? p.homeDeliveryFee : (settings.insideDhakaCharge ?? 60),
+        outsideDhakaFee: p.deliveryChargeType === 'custom' ? p.outsideDhakaFee : (settings.outsideDhakaCharge ?? 120),
+        subAreaFee: p.deliveryChargeType === 'custom' ? p.subAreaFee : (settings.subAreaCharge ?? 90),
+        sundarbanDeliveryFee: p.deliveryChargeType === 'custom' ? p.sundarbanDeliveryFee : (settings.sundarbanDeliveryCharge ?? 120),
+        weightNote: p.weightNote && p.weightNote !== 'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.' ? p.weightNote : '',
         requireOnlinePayment: Boolean(p.requireOnlinePayment),
         ...(p.requireOnlinePayment
           ? { onlinePaymentPercent: clampOnlinePaymentPercent(p.onlinePaymentPercent, 100) }
           : {}),
         deliveryEstimate: p.deliveryEstimate || '2-3 Business Days',
-        deliveryTimingTitle: p.deliveryTimingTitle || 'Delivery Timing',
+        deliveryTimingTitle:
+          p.deliveryTimingTitle && p.deliveryTimingTitle !== 'Delivery Timing'
+            ? p.deliveryTimingTitle
+            : 'Delivery Deadline',
         insideDhakaDelivery: p.insideDhakaDelivery || '24-48 Hours (1-2 Days)',
         outsideDhakaDelivery: p.outsideDhakaDelivery || '2-3 Business Days (Nationwide)',
         deliveryTimingNote: p.deliveryTimingNote || 'Order today for fast dispatch with protective bubble-wrap packaging.',
@@ -1372,9 +1381,9 @@ export function AdminDashboard() {
     setProdIsFeatured(false);
     setProdBadge('NEW');
     setProdDeliveryChargeType('standard');
-    setProdCustomDeliveryFee(60);
+    setProdCustomDeliveryFee(settings.insideDhakaCharge ?? 60);
     setProdDeliveryEstimate('2-3 Business Days');
-    setProdDeliveryTimingTitle('Delivery Timing');
+    setProdDeliveryTimingTitle('Delivery Deadline');
     setProdInsideDhakaDelivery('24-48 Hours (1-2 Days)');
     setProdOutsideDhakaDelivery('2-3 Business Days (Nationwide)');
     setProdDeliveryTimingNote('Order today for fast dispatch with protective bubble-wrap packaging.');
@@ -1386,12 +1395,12 @@ export function AdminDashboard() {
     setProdSpecialOfferTitle('মেগা ডিসকাউন্ট অফার');
     setProdSpecialOfferDiscount('');
     setProdIsFreeDelivery(false);
-    setProdHomeDeliveryFee(60);
-    setProdInsideDhakaFee(60);
-    setProdOutsideDhakaFee(120);
-    setProdSubAreaFee(90);
-    setProdSundarbanDeliveryFee(120);
-    setProdWeightNote('Weight-based extra charge: ৳20 added per extra kg/item when weight increases.');
+    setProdHomeDeliveryFee(settings.insideDhakaCharge ?? 60);
+    setProdInsideDhakaFee(settings.insideDhakaCharge ?? 60);
+    setProdOutsideDhakaFee(settings.outsideDhakaCharge ?? 120);
+    setProdSubAreaFee(settings.subAreaCharge ?? 90);
+    setProdSundarbanDeliveryFee(settings.sundarbanDeliveryCharge ?? 120);
+    setProdWeightNote('');
     setInFormReviews([]);
     setNewRevName('');
     setNewRevRating(5);
@@ -1509,17 +1518,47 @@ export function AdminDashboard() {
     setProdIsFeatured(Boolean(p.isFeatured));
     setProdBadge(p.badge || 'NEW');
     setProdHighlights(p.highlights || []);
-    setProdDeliveryChargeType(p.deliveryChargeType || 'standard');
-    setProdCustomDeliveryFee(p.customDeliveryFee || 60);
+    const normalizedMode: 'standard' | 'free' | 'custom' =
+      p.isFreeDelivery || p.deliveryChargeType === 'free'
+        ? 'free'
+        : p.deliveryChargeType === 'custom'
+          ? 'custom'
+          : 'standard';
+    setProdDeliveryChargeType(normalizedMode);
+    setProdCustomDeliveryFee(p.customDeliveryFee || (settings.insideDhakaCharge ?? 60));
     setProdRequireOnlinePayment(Boolean(p.requireOnlinePayment));
     setProdOnlinePaymentPercent(clampOnlinePaymentPercent(p.onlinePaymentPercent, 100));
-    setProdIsFreeDelivery(Boolean(p.isFreeDelivery || p.deliveryChargeType === 'free'));
-    setProdHomeDeliveryFee(p.homeDeliveryFee ?? (p.customDeliveryFee || 60));
-    setProdInsideDhakaFee(p.insideDhakaFee ?? p.homeDeliveryFee ?? 60);
-    setProdOutsideDhakaFee(p.outsideDhakaFee ?? 120);
-    setProdSubAreaFee(p.subAreaFee ?? 90);
-    setProdSundarbanDeliveryFee(p.sundarbanDeliveryFee ?? 120);
-    setProdWeightNote(p.weightNote || 'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.');
+    setProdIsFreeDelivery(normalizedMode === 'free');
+    setProdHomeDeliveryFee(
+      normalizedMode === 'custom'
+        ? (p.homeDeliveryFee ?? (p.customDeliveryFee || settings.insideDhakaCharge || 60))
+        : (settings.insideDhakaCharge ?? 60)
+    );
+    setProdInsideDhakaFee(
+      normalizedMode === 'custom'
+        ? (p.insideDhakaFee ?? p.homeDeliveryFee ?? settings.insideDhakaCharge ?? 60)
+        : (settings.insideDhakaCharge ?? 60)
+    );
+    setProdOutsideDhakaFee(
+      normalizedMode === 'custom'
+        ? (p.outsideDhakaFee ?? settings.outsideDhakaCharge ?? 120)
+        : (settings.outsideDhakaCharge ?? 120)
+    );
+    setProdSubAreaFee(
+      normalizedMode === 'custom'
+        ? (p.subAreaFee ?? settings.subAreaCharge ?? 90)
+        : (settings.subAreaCharge ?? 90)
+    );
+    setProdSundarbanDeliveryFee(
+      normalizedMode === 'custom'
+        ? (p.sundarbanDeliveryFee ?? settings.sundarbanDeliveryCharge ?? 120)
+        : (settings.sundarbanDeliveryCharge ?? 120)
+    );
+    setProdWeightNote(
+      p.weightNote && p.weightNote !== 'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.'
+        ? p.weightNote
+        : ''
+    );
     setProdBookFormat(p.bookFormat || (p.isOriginalBadge !== false ? 'original' : 'copy'));
     setProdPdfUrl(p.pdfUrl || '');
     setProdClassification(p.isFeatured ? 'featured' : (p.badge === 'NEW' ? 'new' : 'regular'));
@@ -1540,7 +1579,11 @@ export function AdminDashboard() {
     setProdIsOriginal(p.isOriginalBadge !== false);
     setProdPrintVariants(p.variants ? p.variants.map((v: any) => v.name).join(', ') : 'Paperback, Hardcover');
     setProdDeliveryEstimate(p.deliveryEstimate || '2-3 Business Days');
-    setProdDeliveryTimingTitle(p.deliveryTimingTitle || 'Delivery Timing');
+    setProdDeliveryTimingTitle(
+      p.deliveryTimingTitle && p.deliveryTimingTitle !== 'Delivery Timing'
+        ? p.deliveryTimingTitle
+        : 'Delivery Deadline'
+    );
     setProdInsideDhakaDelivery(p.insideDhakaDelivery || '24-48 Hours (1-2 Days)');
     setProdOutsideDhakaDelivery(p.outsideDhakaDelivery || '2-3 Business Days (Nationwide)');
     setProdDeliveryTimingNote(p.deliveryTimingNote || 'Order today for fast dispatch with protective bubble-wrap packaging.');
@@ -1694,21 +1737,43 @@ export function AdminDashboard() {
       specialOfferActive: prodSpecialOfferActive,
       specialOfferTitle: prodSpecialOfferActive ? prodSpecialOfferTitle.trim() : undefined,
       specialOfferDiscount: prodSpecialOfferActive && Number(prodSpecialOfferDiscount) > 0 ? Number(prodSpecialOfferDiscount) : undefined,
-      isFreeDelivery: prodIsFreeDelivery,
-      deliveryChargeType: prodIsFreeDelivery ? 'free' : prodDeliveryChargeType,
-      customDeliveryFee: prodIsFreeDelivery ? 0 : (prodDeliveryChargeType === 'custom' ? Number(prodCustomDeliveryFee) || 60 : 0),
+      isFreeDelivery: prodIsFreeDelivery || prodDeliveryChargeType === 'free',
+      deliveryChargeType: (
+        prodIsFreeDelivery || prodDeliveryChargeType === 'free' ? 'free' : prodDeliveryChargeType
+      ) as 'standard' | 'free' | 'custom',
+      customDeliveryFee:
+        prodIsFreeDelivery || prodDeliveryChargeType === 'free'
+          ? 0
+          : prodDeliveryChargeType === 'custom'
+            ? Number(prodCustomDeliveryFee) || 0
+            : 0,
       requireOnlinePayment: prodRequireOnlinePayment,
       onlinePaymentPercent: prodRequireOnlinePayment
         ? clampOnlinePaymentPercent(prodOnlinePaymentPercent, 100)
         : undefined,
-      homeDeliveryFee: Number(prodHomeDeliveryFee) || 60,
-      insideDhakaFee: Number(prodInsideDhakaFee) || 60,
-      outsideDhakaFee: Number(prodOutsideDhakaFee) || 120,
-      subAreaFee: Number(prodSubAreaFee) || 90,
-      sundarbanDeliveryFee: Number(prodSundarbanDeliveryFee) || 120,
-      weightNote: prodWeightNote.trim() || 'Weight-based extra charge: ৳20 added per extra kg/item when weight increases.',
+      homeDeliveryFee:
+        prodDeliveryChargeType === 'custom'
+          ? (Number(prodInsideDhakaFee) >= 0 ? Number(prodInsideDhakaFee) : (settings.insideDhakaCharge ?? 60))
+          : (settings.insideDhakaCharge ?? 60),
+      insideDhakaFee:
+        prodDeliveryChargeType === 'custom'
+          ? (Number(prodInsideDhakaFee) >= 0 ? Number(prodInsideDhakaFee) : (settings.insideDhakaCharge ?? 60))
+          : (settings.insideDhakaCharge ?? 60),
+      outsideDhakaFee:
+        prodDeliveryChargeType === 'custom'
+          ? (Number(prodOutsideDhakaFee) >= 0 ? Number(prodOutsideDhakaFee) : (settings.outsideDhakaCharge ?? 120))
+          : (settings.outsideDhakaCharge ?? 120),
+      subAreaFee:
+        prodDeliveryChargeType === 'custom'
+          ? (Number(prodSubAreaFee) >= 0 ? Number(prodSubAreaFee) : (settings.subAreaCharge ?? 90))
+          : (settings.subAreaCharge ?? 90),
+      sundarbanDeliveryFee:
+        prodDeliveryChargeType === 'custom'
+          ? (Number(prodSundarbanDeliveryFee) >= 0 ? Number(prodSundarbanDeliveryFee) : (settings.sundarbanDeliveryCharge ?? 120))
+          : (settings.sundarbanDeliveryCharge ?? 120),
+      weightNote: prodWeightNote.trim(),
       deliveryEstimate: prodDeliveryEstimate.trim() || '2-3 Business Days',
-      deliveryTimingTitle: prodDeliveryTimingTitle.trim() || 'Delivery Timing',
+      deliveryTimingTitle: prodDeliveryTimingTitle.trim() || 'Delivery Deadline',
       insideDhakaDelivery: prodInsideDhakaDelivery.trim() || '24-48 Hours (1-2 Days)',
       outsideDhakaDelivery: prodOutsideDhakaDelivery.trim() || '2-3 Business Days (Nationwide)',
       deliveryTimingNote: prodDeliveryTimingNote.trim(),
@@ -6217,7 +6282,7 @@ export function AdminDashboard() {
                       </span>
                     </div>
                     <p className="text-xs sm:text-[13px] text-slate-500">
-                      Manage catalog items, pricing, preview pages, and delivery timing
+                      Manage catalog items, pricing, preview pages, and delivery deadline
                     </p>
                   </div>
 
@@ -7378,116 +7443,185 @@ export function AdminDashboard() {
                       )}
                     </div>
 
-                    {/* CARD 4: PER-ITEM DELIVERY & COURIER FEES */}
+                    {/* CARD 4: PER-ITEM DELIVERY & DEADLINE */}
                     <div className="bg-white border border-slate-200 rounded-xl p-5 text-slate-900 space-y-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                         <div>
                           <h4 className="font-bold text-sm text-slate-900">
-                            Delivery Fees &amp; Timing
+                            Delivery Fees &amp; Deadline
                           </h4>
                           <p className="text-[11px] text-slate-500">
-                            Zone-based shipping fees and estimated dispatch windows
+                            Auto-uses global store rates from Settings, or switch to Free / Custom below
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextFree = !prodIsFreeDelivery;
-                            setProdIsFreeDelivery(nextFree);
-                            setProdDeliveryChargeType(nextFree ? 'free' : 'custom');
-                          }}
-                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                            prodIsFreeDelivery
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          {prodIsFreeDelivery ? 'Free Delivery Active (৳0)' : 'Enable Free Delivery'}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            data-testid="prod-delivery-mode-standard"
+                            onClick={() => {
+                              setProdDeliveryChargeType('standard');
+                              setProdIsFreeDelivery(false);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                              !prodIsFreeDelivery && prodDeliveryChargeType === 'standard'
+                                ? 'bg-[#D71920] text-white border-[#D71920]'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            Global Rates (Auto)
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="prod-delivery-mode-free"
+                            onClick={() => {
+                              const nextFree = !prodIsFreeDelivery;
+                              setProdIsFreeDelivery(nextFree);
+                              setProdDeliveryChargeType(nextFree ? 'free' : 'standard');
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                              prodIsFreeDelivery || prodDeliveryChargeType === 'free'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {prodIsFreeDelivery || prodDeliveryChargeType === 'free' ? 'Free Delivery (৳0)' : 'Free Delivery'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="prod-delivery-mode-custom"
+                            onClick={() => {
+                              setProdIsFreeDelivery(false);
+                              setProdDeliveryChargeType('custom');
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                              !prodIsFreeDelivery && prodDeliveryChargeType === 'custom'
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            Custom Fee
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                            Inside Dhaka (৳)
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            disabled={prodIsFreeDelivery}
-                            placeholder="60"
-                            value={prodIsFreeDelivery ? 0 : prodInsideDhakaFee}
-                            onChange={e => setProdInsideDhakaFee(Number(e.target.value))}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] disabled:bg-slate-50 tabular-nums"
-                          />
+                      {!prodIsFreeDelivery && prodDeliveryChargeType === 'standard' && (
+                        <div
+                          data-testid="prod-global-delivery-summary"
+                          className="rounded-lg border border-slate-200/90 bg-slate-50/80 px-3.5 py-3 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-slate-800">
+                              Synced Automatically with Settings → Payment &amp; Shipping
+                            </span>
+                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              No Manual Entry Needed
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] tabular-nums">
+                            <div className="bg-white rounded-md border border-slate-200/80 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-slate-500">Inside Dhaka</span>
+                              <span className="font-bold text-slate-900">৳{settings.insideDhakaCharge ?? 60}</span>
+                            </div>
+                            <div className="bg-white rounded-md border border-slate-200/80 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-slate-500">Sub Area</span>
+                              <span className="font-bold text-slate-900">৳{settings.subAreaCharge ?? 90}</span>
+                            </div>
+                            <div className="bg-white rounded-md border border-slate-200/80 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-slate-500">Outside Dhaka</span>
+                              <span className="font-bold text-slate-900">৳{settings.outsideDhakaCharge ?? 120}</span>
+                            </div>
+                            <div className="bg-white rounded-md border border-slate-200/80 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-slate-500">Hub Delivery</span>
+                              <span className="font-bold text-slate-900">৳{settings.sundarbanDeliveryCharge ?? 120}</span>
+                            </div>
+                            <div className="bg-white rounded-md border border-slate-200/80 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-slate-500">Extra Wt / Kg</span>
+                              <span className="font-bold text-slate-900">৳{settings.extraWeightChargePerKg ?? 20}</span>
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                            Outside Dhaka (৳)
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            disabled={prodIsFreeDelivery}
-                            placeholder="120"
-                            value={prodIsFreeDelivery ? 0 : prodOutsideDhakaFee}
-                            onChange={e => setProdOutsideDhakaFee(Number(e.target.value))}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] disabled:bg-slate-50 tabular-nums"
-                          />
+                      )}
+
+                      {!prodIsFreeDelivery && prodDeliveryChargeType === 'custom' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                              Inside Dhaka (৳)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={String(settings.insideDhakaCharge ?? 60)}
+                              value={prodInsideDhakaFee}
+                              onChange={e => setProdInsideDhakaFee(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                              Outside Dhaka (৳)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={String(settings.outsideDhakaCharge ?? 120)}
+                              value={prodOutsideDhakaFee}
+                              onChange={e => setProdOutsideDhakaFee(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                              Sub Area (৳)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={String(settings.subAreaCharge ?? 90)}
+                              value={prodSubAreaFee}
+                              onChange={e => setProdSubAreaFee(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="prod-hub-delivery-fee"
+                              className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1"
+                            >
+                              Hub Delivery (৳)
+                            </label>
+                            <input
+                              id="prod-hub-delivery-fee"
+                              data-testid="prod-hub-delivery-fee"
+                              type="number"
+                              min={0}
+                              placeholder={String(settings.sundarbanDeliveryCharge ?? 120)}
+                              value={prodSundarbanDeliveryFee}
+                              onChange={e => setProdSundarbanDeliveryFee(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] tabular-nums"
+                            />
+                          </div>
                         </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                            Sub Area (৳)
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            disabled={prodIsFreeDelivery}
-                            placeholder="90"
-                            value={prodIsFreeDelivery ? 0 : prodSubAreaFee}
-                            onChange={e => setProdSubAreaFee(Number(e.target.value))}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] disabled:bg-slate-50 tabular-nums"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="prod-hub-delivery-fee"
-                            className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1"
-                          >
-                            Hub Delivery (৳)
-                          </label>
-                          <input
-                            id="prod-hub-delivery-fee"
-                            data-testid="prod-hub-delivery-fee"
-                            type="number"
-                            min={0}
-                            disabled={prodIsFreeDelivery}
-                            placeholder="120"
-                            value={prodIsFreeDelivery ? 0 : prodSundarbanDeliveryFee}
-                            onChange={e => setProdSundarbanDeliveryFee(Number(e.target.value))}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920] disabled:bg-slate-50 tabular-nums"
-                          />
-                        </div>
-                      </div>
+                      )}
 
                       <div>
                         <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                          Weight-Based Extra Charge Note
+                          Weight-Based Extra Charge Note <span className="text-slate-400 font-normal normal-case">(Optional)</span>
                         </label>
                         <input
                           type="text"
                           value={prodWeightNote}
                           onChange={e => setProdWeightNote(e.target.value)}
-                          placeholder="Weight-based extra charge: ৳20 added per extra kg/item when weight increases."
+                          placeholder={`Auto from Settings: Weight-based extra charge: ৳${settings.extraWeightChargePerKg ?? 20} added per extra kg/item.`}
                           className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-[#D71920] focus:bg-white"
                         />
                       </div>
 
-                      {/* Delivery Timing Presets */}
+                      {/* Delivery Deadline Presets */}
                       <div className="pt-2 border-t border-slate-100 space-y-2">
                         <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                          Delivery Timing Quick Presets
+                          Delivery Deadline Quick Presets
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {[
@@ -7516,12 +7650,12 @@ export function AdminDashboard() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                            Timing Section Title
+                            Deadline Section Title
                           </label>
                           <input
                             type="text"
                             data-testid="admin-input-delivery-timing-title"
-                            placeholder="Delivery Timing"
+                            placeholder="Delivery Deadline"
                             value={prodDeliveryTimingTitle}
                             onChange={e => setProdDeliveryTimingTitle(e.target.value)}
                             className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920]"
