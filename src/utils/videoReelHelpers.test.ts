@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dedupeById,
+  normalizeReelTimestamp,
   reconcileIncomingReels,
+  isSafeExternalHttpUrl,
+  isAllowedReelResolverHost,
+  isFacebookShareLink,
+  extractFacebookVideoId,
+  canonicalizeFacebookUrl,
+  detectReelPlatform,
+  getReelPlatformLabel,
+  formatReelSourceSubtitle,
   extractYouTubeVideoId,
   getYouTubeThumbnailUrl,
   isDirectVideoUrl,
@@ -63,14 +72,65 @@ test('isDirectVideoUrl detects MP4, WebM, Data URLs, and storage video URLs', ()
   assert.equal(isDirectVideoUrl('https://youtube.com/shorts/12345'), false);
 });
 
-test('resolveReelVideoEmbed handles YouTube, Facebook, Instagram, Vimeo, Google Drive, and Direct MP4 URLs', () => {
+test('Facebook share link detection, ID extraction, and canonicalization handle all common shapes', () => {
+  assert.equal(isFacebookShareLink('https://www.facebook.com/share/r/1AbCdEfGh/'), true);
+  assert.equal(isFacebookShareLink('https://www.facebook.com/share/v/1AbCdEfGh/'), true);
+  assert.equal(isFacebookShareLink('https://fb.watch/xYzAbCd/'), true);
+  assert.equal(isFacebookShareLink('https://www.facebook.com/reel/123456789012/'), false);
+  assert.equal(isFacebookShareLink('https://www.facebook.com/watch/?v=987654321'), false);
+
+  assert.equal(extractFacebookVideoId('https://m.facebook.com/reel/123456789012/?mibextid=abc'), '123456789012');
+  assert.equal(extractFacebookVideoId('https://www.facebook.com/watch/?v=987654321&ref=share'), '987654321');
+  assert.equal(extractFacebookVideoId('https://www.facebook.com/mrbooksbd/videos/555666777888/'), '555666777888');
+  assert.equal(
+    extractFacebookVideoId('https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Freel%2F444555666%2F'),
+    '444555666'
+  );
+  assert.equal(extractFacebookVideoId('https://www.facebook.com/share/r/1AbCdEfGh/'), null);
+
+  assert.equal(
+    canonicalizeFacebookUrl('https://m.facebook.com/reel/123456789012/?mibextid=abc&rdid=xyz'),
+    'https://www.facebook.com/reel/123456789012/'
+  );
+  assert.equal(
+    canonicalizeFacebookUrl('https://web.facebook.com/watch/?v=987654321&mibextid=abc'),
+    'https://www.facebook.com/watch/?v=987654321'
+  );
+});
+
+test('isSafeExternalHttpUrl and isAllowedReelResolverHost block unsafe schemes and internal hosts', () => {
+  assert.equal(isSafeExternalHttpUrl('https://www.facebook.com/reel/123/'), true);
+  assert.equal(isSafeExternalHttpUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeExternalHttpUrl('data:text/html,<script>alert(1)</script>'), false);
+
+  assert.equal(isAllowedReelResolverHost('https://www.facebook.com/share/r/abc/'), true);
+  assert.equal(isAllowedReelResolverHost('https://fb.watch/xyz/'), true);
+  assert.equal(isAllowedReelResolverHost('https://www.instagram.com/reel/abc/'), true);
+  assert.equal(isAllowedReelResolverHost('https://youtube.com/shorts/dQw4w9WgXcQ'), true);
+  assert.equal(isAllowedReelResolverHost('http://127.0.0.1:3000/api'), false);
+  assert.equal(isAllowedReelResolverHost('http://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isAllowedReelResolverHost('https://evilfacebook.com/share/r/abc/'), false);
+});
+
+test('resolveReelVideoEmbed handles YouTube, Facebook (raw share & canonical override), Instagram, Vimeo, Google Drive, and Direct MP4 URLs', () => {
   const yt = resolveReelVideoEmbed('https://youtube.com/shorts/dQw4w9WgXcQ');
   assert.equal(yt?.kind, 'youtube');
   assert.match(yt?.embedUrl || '', /youtube\.com\/embed\/dQw4w9WgXcQ/);
+  assert.equal(yt?.platformLabel, 'YouTube');
 
-  const fb = resolveReelVideoEmbed('https://www.facebook.com/reel/1234567890');
-  assert.equal(fb?.kind, 'facebook');
-  assert.match(fb?.embedUrl || '', /facebook\.com\/plugins\/video\.php\?href=/);
+  const fbShare = resolveReelVideoEmbed('https://www.facebook.com/share/r/1AbCdEfGh/');
+  assert.equal(fbShare?.kind, 'facebook');
+  assert.equal(fbShare?.isUnresolvedShareLink, true);
+  assert.equal(fbShare?.platformLabel, 'Facebook');
+
+  const fbResolved = resolveReelVideoEmbed(
+    'https://www.facebook.com/share/r/1AbCdEfGh/',
+    'https://www.facebook.com/reel/123456789012/'
+  );
+  assert.equal(fbResolved?.kind, 'facebook');
+  assert.equal(fbResolved?.isUnresolvedShareLink, false);
+  assert.equal(fbResolved?.canonicalUrl, 'https://www.facebook.com/reel/123456789012/');
+  assert.match(fbResolved?.embedUrl || '', /facebook\.com%2Freel%2F123456789012/);
 
   const ig = resolveReelVideoEmbed('https://www.instagram.com/reel/C8xYzAbCdEf/');
   assert.equal(ig?.kind, 'instagram');
@@ -87,6 +147,19 @@ test('resolveReelVideoEmbed handles YouTube, Facebook, Instagram, Vimeo, Google 
   const direct = resolveReelVideoEmbed('data:video/webm;base64,GkXf');
   assert.equal(direct?.kind, 'direct');
   assert.equal(direct?.embedUrl, 'data:video/webm;base64,GkXf');
+  assert.equal(direct?.platformLabel, 'Uploaded Video');
+});
+
+test('detectReelPlatform, getReelPlatformLabel, and formatReelSourceSubtitle produce clean UI labels', () => {
+  assert.equal(detectReelPlatform('https://www.facebook.com/share/r/abc/'), 'facebook');
+  assert.equal(getReelPlatformLabel('data:video/mp4;base64,AAA'), 'Uploaded Video');
+  assert.equal(formatReelSourceSubtitle('data:video/mp4;base64,AAA'), 'Uploaded clip · Stored inline');
+  assert.match(formatReelSourceSubtitle('https://www.facebook.com/share/r/abc/'), /Share link/);
+  assert.equal(
+    formatReelSourceSubtitle('https://www.facebook.com/share/r/abc/', 'https://www.facebook.com/reel/123456789/'),
+    'Facebook Reel'
+  );
+  assert.equal(formatReelSourceSubtitle('https://youtube.com/shorts/dQw4w9WgXcQ'), 'YouTube Shorts');
 });
 
 test('appendVideoFrameFragment adds #t=0.1 to HTTP URLs while keeping data URLs untouched', () => {
@@ -104,18 +177,26 @@ test('appendVideoFrameFragment adds #t=0.1 to HTTP URLs while keeping data URLs 
   );
 });
 
-test('reconcileIncomingReels prevents stale cache drops and deleted resurrections and sorts newest first', () => {
+test('normalizeReelTimestamp and reconcileIncomingReels preserve legacy reels without createdAt and handle Firestore timestamps', () => {
+  assert.equal(normalizeReelTimestamp(undefined), 0);
+  assert.equal(normalizeReelTimestamp('1700000000000'), 1700000000000);
+  assert.equal(normalizeReelTimestamp({ seconds: 1700, nanoseconds: 0 }), 1700000);
+  assert.equal(normalizeReelTimestamp({ toMillis: () => 5000 }), 5000);
+
+  const legacy = { id: 'legacy-1', title: 'Old Saved Reel', videoUrl: 'https://www.facebook.com/reel/111/', thumbnailUrl: '', isActive: true } as unknown as Reel;
+  const tsObjectReel = { id: 'ts-1', title: 'Timestamp Reel', videoUrl: 'https://a.mp4', thumbnailUrl: '', isActive: true, createdAt: { seconds: 1700000000, nanoseconds: 0 } } as unknown as Reel;
   const older: Reel = { id: 'r1', title: 'Old', videoUrl: 'https://a.mp4', thumbnailUrl: '', isActive: true, createdAt: 100 };
   const deleted: Reel = { id: 'r2', title: 'Deleted', videoUrl: 'https://b.mp4', thumbnailUrl: '', isActive: true, createdAt: 200 };
-  const pending: Reel = { id: 'r3', title: 'Pending Upload', videoUrl: 'https://c.mp4', thumbnailUrl: '', isActive: true, createdAt: 300 };
+  const pending: Reel = { id: 'r3', title: 'Pending Upload', videoUrl: 'https://c.mp4', thumbnailUrl: '', isActive: true, createdAt: 1800000000000 };
 
   const out = reconcileIncomingReels({
-    incoming: [older, deleted],
+    incoming: [legacy, older, deleted, tsObjectReel],
     deletedIds: new Set(['r2']),
     pendingUpserts: new Map([['r3', pending]]),
   });
 
-  assert.deepEqual(out.map(r => r.id), ['r3', 'r1']);
+  assert.deepEqual(out.map(r => r.id), ['r3', 'ts-1', 'r1', 'legacy-1']);
+  assert.equal(out.find(r => r.id === 'legacy-1')?.createdAt, 0);
   assert.ok(estimateFirestoreJsonBytes(pending) > 50);
 });
 

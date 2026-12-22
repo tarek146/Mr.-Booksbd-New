@@ -34,7 +34,7 @@
             authors: getJson(BASE + 'authors?pageSize=250'),
             publishers: getJson(BASE + 'publishers?pageSize=250'),
             coupons: getJson(BASE + 'coupons?pageSize=100'),
-            reels: getJson(BASE + 'reels?pageSize=50'),
+            reels: getJson(BASE + 'reels?pageSize=250'),
             reviews: getJson(BASE + 'reviews?pageSize=150')
           };
           if (path === '/checkout' || path === '/admin' || hash.indexOf('checkout') !== -1 || hash.indexOf('admin') !== -1) {

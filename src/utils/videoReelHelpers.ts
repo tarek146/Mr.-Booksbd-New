@@ -21,9 +21,45 @@ export function dedupeById<T extends { id: string }>(items: T[]): T[] {
 }
 
 /**
+ * Normalizes createdAt timestamps across numbers, numeric strings, ISO strings,
+ * and Firestore Timestamp-like objects ({ seconds, nanoseconds }).
+ */
+export function normalizeReelTimestamp(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return 0;
+    const asNum = Number(trimmed);
+    if (Number.isFinite(asNum)) return asNum;
+    const parsedDate = Date.parse(trimmed);
+    return Number.isFinite(parsedDate) ? parsedDate : 0;
+  }
+  if (value && typeof value === 'object') {
+    const maybeTs = value as { toMillis?: () => number; seconds?: number; _seconds?: number };
+    if (typeof maybeTs.toMillis === 'function') {
+      try {
+        const ms = maybeTs.toMillis();
+        return Number.isFinite(ms) ? ms : 0;
+      } catch {
+        return 0;
+      }
+    }
+    const secs =
+      typeof maybeTs.seconds === 'number'
+        ? maybeTs.seconds
+        : typeof maybeTs._seconds === 'number'
+        ? maybeTs._seconds
+        : NaN;
+    if (Number.isFinite(secs)) return secs * 1000;
+  }
+  return 0;
+}
+
+/**
  * Reconciles incoming Firestore reel snapshots/prefetches with in-flight deletions
  * and pending local upserts so newly uploaded reels immediately stay visible and deleted
- * reels never flicker back from stale cache.
+ * reels never flicker back from stale cache. Legacy reels missing `createdAt` are
+ * preserved rather than dropped.
  */
 export function reconcileIncomingReels(params: {
   incoming: Reel[];
@@ -37,19 +73,177 @@ export function reconcileIncomingReels(params: {
 
   const byId = new Map<string, Reel>();
   for (const r of filtered) {
-    byId.set(r.id, r);
+    byId.set(r.id, {
+      ...r,
+      createdAt: normalizeReelTimestamp(r.createdAt),
+    });
   }
   if (pendingUpserts && pendingUpserts.size > 0) {
     for (const [id, pending] of pendingUpserts.entries()) {
       if (!deletedIds?.has(id)) {
-        byId.set(id, pending);
+        byId.set(id, {
+          ...pending,
+          createdAt: normalizeReelTimestamp(pending.createdAt),
+        });
       }
     }
   }
 
   return Array.from(byId.values()).sort(
-    (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+    (a, b) => normalizeReelTimestamp(b.createdAt) - normalizeReelTimestamp(a.createdAt)
   );
+}
+
+/**
+ * Ensures external URLs only use safe http:/https: schemes (blocking javascript:, vbscript:, etc.).
+ */
+export function isSafeExternalHttpUrl(url: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+const RESOLVABLE_REEL_HOSTS = [
+  'facebook.com',
+  'fb.watch',
+  'fb.com',
+  'instagram.com',
+  'youtube.com',
+  'youtu.be',
+  'vimeo.com',
+];
+
+/**
+ * Returns true if the URL points to a supported external social video host
+ * that our /api/resolve-reel endpoint allows.
+ */
+export function isAllowedReelResolverHost(urlOrHost: string): boolean {
+  if (!urlOrHost || typeof urlOrHost !== 'string') return false;
+  let host = urlOrHost.trim().toLowerCase();
+  if (host.includes('://')) {
+    try {
+      const parsed = new URL(host);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      host = parsed.hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+  host = host.replace(/\.$/, '');
+  return RESOLVABLE_REEL_HOSTS.some(allowed => host === allowed || host.endsWith(`.${allowed}`));
+}
+
+/**
+ * Detects Facebook share/redirect links (/share/r/, /share/v/, /share/, fb.watch/)
+ * which Facebook's video plugin cannot embed directly without resolving first.
+ */
+export function isFacebookShareLink(url: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const clean = url.trim();
+  if (!clean) return false;
+  try {
+    const withScheme = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    const parsed = new URL(withScheme);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'fb.watch' || host.endsWith('.fb.watch')) return true;
+    if (host === 'fb.com' || host.endsWith('.fb.com') || host === 'facebook.com' || host.endsWith('.facebook.com')) {
+      return /^\/share(\/|$)/i.test(parsed.pathname);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extracts a numeric Facebook reel/video ID from canonical Facebook URLs.
+ */
+export function extractFacebookVideoId(url: string): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const clean = url.trim();
+  try {
+    const withScheme = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    const parsed = new URL(withScheme);
+    const host = parsed.hostname.toLowerCase();
+    if (!host.includes('facebook.com') && host !== 'fb.com') return null;
+
+    const reelMatch = parsed.pathname.match(/\/reel\/(\d+)/i);
+    if (reelMatch && reelMatch[1]) return reelMatch[1];
+
+    const videosMatch = parsed.pathname.match(/\/videos\/(?:[^/]+\/)?(\d+)/i);
+    if (videosMatch && videosMatch[1]) return videosMatch[1];
+
+    const vParam = parsed.searchParams.get('v');
+    if (vParam && /^\d+$/.test(vParam)) return vParam;
+
+    const nextParam = parsed.searchParams.get('next');
+    if (nextParam) {
+      return extractFacebookVideoId(nextParam);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Normalizes mobile/tracking Facebook URLs into clean canonical embed-ready URLs.
+ */
+export function canonicalizeFacebookUrl(url: string): string {
+  if (!url || typeof url !== 'string') return '';
+  const clean = url.trim();
+  if (!clean) return '';
+  try {
+    const withScheme = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    const parsed = new URL(withScheme);
+    const host = parsed.hostname.toLowerCase();
+    if (!host.includes('facebook.com') && host !== 'fb.com' && !host.includes('fb.watch')) {
+      return clean;
+    }
+
+    const reelMatch = parsed.pathname.match(/\/reel\/(\d+)/i);
+    if (reelMatch && reelMatch[1]) {
+      return `https://www.facebook.com/reel/${reelMatch[1]}/`;
+    }
+
+    const videosMatch = parsed.pathname.match(/\/videos\/(?:[^/]+\/)?(\d+)/i);
+    if (videosMatch && videosMatch[1]) {
+      return `https://www.facebook.com${parsed.pathname.replace(/\/+$/, '')}/`;
+    }
+
+    const vParam = parsed.searchParams.get('v');
+    if (vParam && /^\d+$/.test(vParam)) {
+      return `https://www.facebook.com/watch/?v=${vParam}`;
+    }
+
+    const nextParam = parsed.searchParams.get('next');
+    if (nextParam) {
+      const nestedId = extractFacebookVideoId(nextParam);
+      if (nestedId) {
+        if (/\/reel\//i.test(nextParam)) {
+          return `https://www.facebook.com/reel/${nestedId}/`;
+        }
+        return `https://www.facebook.com/watch/?v=${nestedId}`;
+      }
+    }
+
+    if (!/^\/share(\/|$)/i.test(parsed.pathname) && !host.includes('fb.watch')) {
+      const out = new URL(`https://www.facebook.com${parsed.pathname}`);
+      for (const keep of ['v', 'story_fbid', 'id']) {
+        const val = parsed.searchParams.get(keep);
+        if (val) out.searchParams.set(keep, val);
+      }
+      return out.toString();
+    }
+
+    return withScheme;
+  } catch {
+    return clean;
+  }
 }
 
 /**
@@ -110,74 +304,215 @@ export interface ResolvedReelEmbed {
   kind: ReelEmbedKind;
   embedUrl: string;
   rawUrl: string;
+  canonicalUrl: string;
+  openUrl: string;
+  platformLabel: string;
+  isUnresolvedShareLink: boolean;
 }
 
 /**
- * Resolves any video URL (YouTube/Shorts, Facebook Reel/Video, Instagram Reel/Post,
- * Google Drive share link, Vimeo, or direct MP4/WebM/data:video URL) into a playable embed spec.
+ * Detects the video source platform from a URL.
  */
-export function resolveReelVideoEmbed(url: string): ResolvedReelEmbed | null {
+export function detectReelPlatform(url: string): ReelEmbedKind {
+  if (!url || typeof url !== 'string') return 'direct';
+  const clean = url.trim();
+  if (extractYouTubeVideoId(clean)) return 'youtube';
+  if (/^(https?:\/\/)?([a-z0-9-]+\.)?(facebook\.com|fb\.watch|fb\.com)\//i.test(clean)) return 'facebook';
+  if (/instagram\.com\/(reel|reels|p|tv)\//i.test(clean)) return 'instagram';
+  if (/vimeo\.com\/(?:video\/)?\d+/i.test(clean)) return 'vimeo';
+  if (/drive\.google\.com\/(?:file\/d\/|open\?id=)/i.test(clean)) return 'google_drive';
+  return 'direct';
+}
+
+/**
+ * Returns a clean, human-readable label for a reel platform or URL.
+ */
+export function getReelPlatformLabel(kindOrUrl: ReelEmbedKind | string): string {
+  if (typeof kindOrUrl === 'string' && kindOrUrl.trim().toLowerCase().startsWith('data:video/')) {
+    return 'Uploaded Video';
+  }
+  const kind: ReelEmbedKind =
+    kindOrUrl === 'youtube' ||
+    kindOrUrl === 'facebook' ||
+    kindOrUrl === 'instagram' ||
+    kindOrUrl === 'vimeo' ||
+    kindOrUrl === 'google_drive' ||
+    kindOrUrl === 'direct'
+      ? kindOrUrl
+      : detectReelPlatform(kindOrUrl);
+
+  switch (kind) {
+    case 'facebook':
+      return 'Facebook';
+    case 'youtube':
+      return 'YouTube';
+    case 'instagram':
+      return 'Instagram';
+    case 'vimeo':
+      return 'Vimeo';
+    case 'google_drive':
+      return 'Google Drive';
+    default:
+      return typeof kindOrUrl === 'string' && kindOrUrl.includes('firebasestorage.googleapis.com')
+        ? 'Uploaded Video'
+        : 'Video';
+  }
+}
+
+/**
+ * Builds a clean short display subtitle for a reel source URL in the Admin Manager.
+ */
+export function formatReelSourceSubtitle(url: string, canonicalUrl?: string): string {
+  if (!url) return 'No source';
+  const trimmed = url.trim();
+  if (trimmed.startsWith('data:video/')) return 'Uploaded clip · Stored inline';
+  if (trimmed.includes('firebasestorage.googleapis.com')) return 'Uploaded clip · Cloud storage';
+
+  const effective = (canonicalUrl && canonicalUrl.trim()) || trimmed;
+  const kind = detectReelPlatform(effective);
+  const label = getReelPlatformLabel(kind);
+
+  if (kind === 'facebook') {
+    if (isFacebookShareLink(effective) && !extractFacebookVideoId(effective)) {
+      return 'Facebook · Share link (auto-resolve needed)';
+    }
+    if (/\/reel\//i.test(effective)) return 'Facebook Reel';
+    if (/\/watch\//i.test(effective) || /\/videos\//i.test(effective)) return 'Facebook Video';
+    return 'Facebook';
+  }
+  if (kind === 'youtube') {
+    return /\/shorts\//i.test(effective) ? 'YouTube Shorts' : 'YouTube Video';
+  }
+  if (kind === 'instagram') {
+    return /\/reels?\//i.test(effective) ? 'Instagram Reel' : 'Instagram Post';
+  }
+  if (kind === 'google_drive') return 'Google Drive Video';
+  if (kind === 'vimeo') return 'Vimeo Video';
+  if (isDirectVideoUrl(effective)) return 'Direct MP4 / Video Link';
+  return label;
+}
+
+/**
+ * Resolves any video URL (YouTube/Shorts, Facebook Reel/Video/Share link, Instagram Reel/Post,
+ * Google Drive share link, Vimeo, or direct MP4/WebM/data:video URL) into a playable embed spec.
+ * Prefers `canonicalUrl` when already resolved from the backend.
+ */
+export function resolveReelVideoEmbed(
+  url: string,
+  canonicalUrlOverride?: string
+): ResolvedReelEmbed | null {
   if (!url || typeof url !== 'string') return null;
-  const cleanUrl = url.trim();
-  if (!cleanUrl) return null;
+  const rawUrl = url.trim();
+  if (!rawUrl) return null;
+
+  const candidate =
+    canonicalUrlOverride && canonicalUrlOverride.trim()
+      ? canonicalUrlOverride.trim()
+      : rawUrl;
+  const safeOpenUrl = isSafeExternalHttpUrl(candidate)
+    ? candidate
+    : isSafeExternalHttpUrl(rawUrl)
+    ? rawUrl
+    : '';
 
   // 1. YouTube / Shorts / Live
-  const ytId = extractYouTubeVideoId(cleanUrl);
+  const ytId = extractYouTubeVideoId(candidate) || extractYouTubeVideoId(rawUrl);
   if (ytId) {
     return {
       kind: 'youtube',
       embedUrl: `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=0&rel=0&playsinline=1`,
-      rawUrl: cleanUrl,
+      rawUrl,
+      canonicalUrl: `https://www.youtube.com/shorts/${ytId}`,
+      openUrl: safeOpenUrl || `https://www.youtube.com/watch?v=${ytId}`,
+      platformLabel: 'YouTube',
+      isUnresolvedShareLink: false,
     };
   }
 
-  // 2. Facebook Reels / Watch / Videos
-  if (/^(https?:\/\/)?(www\.|m\.|web\.)?(facebook\.com|fb\.watch)\//i.test(cleanUrl)) {
+  // 2. Facebook Reels / Watch / Videos / Share links
+  if (
+    /^(https?:\/\/)?([a-z0-9-]+\.)?(facebook\.com|fb\.watch|fb\.com)\//i.test(candidate) ||
+    /^(https?:\/\/)?([a-z0-9-]+\.)?(facebook\.com|fb\.watch|fb\.com)\//i.test(rawUrl)
+  ) {
+    const preferred = canonicalizeFacebookUrl(
+      extractFacebookVideoId(candidate) || !isFacebookShareLink(candidate) ? candidate : rawUrl
+    );
+    const hasVideoId = Boolean(extractFacebookVideoId(preferred));
+    const unresolvedShare = isFacebookShareLink(preferred) && !hasVideoId;
     return {
       kind: 'facebook',
-      embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(cleanUrl)}&show_text=false&autoplay=true`,
-      rawUrl: cleanUrl,
+      embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(preferred)}&show_text=false&t=0`,
+      rawUrl,
+      canonicalUrl: preferred,
+      openUrl: safeOpenUrl || preferred,
+      platformLabel: 'Facebook',
+      isUnresolvedShareLink: unresolvedShare,
     };
   }
 
   // 3. Instagram Reel / Post / TV
-  const igMatch = cleanUrl.match(/instagram\.com\/(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i);
+  const igMatch =
+    candidate.match(/instagram\.com\/(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i) ||
+    rawUrl.match(/instagram\.com\/(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i);
   if (igMatch && igMatch[2]) {
     const igType = igMatch[1].toLowerCase() === 'reels' ? 'reel' : igMatch[1].toLowerCase();
+    const canonicalIg = `https://www.instagram.com/${igType}/${igMatch[2]}/`;
     return {
       kind: 'instagram',
-      embedUrl: `https://www.instagram.com/${igType}/${igMatch[2]}/embed/`,
-      rawUrl: cleanUrl,
+      embedUrl: `${canonicalIg}embed/`,
+      rawUrl,
+      canonicalUrl: canonicalIg,
+      openUrl: safeOpenUrl || canonicalIg,
+      platformLabel: 'Instagram',
+      isUnresolvedShareLink: false,
     };
   }
 
   // 4. Vimeo
-  const vimeoMatch = cleanUrl.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  const vimeoMatch =
+    candidate.match(/vimeo\.com\/(?:video\/)?(\d+)/i) ||
+    rawUrl.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
   if (vimeoMatch && vimeoMatch[1]) {
+    const canonicalVimeo = `https://vimeo.com/${vimeoMatch[1]}`;
     return {
       kind: 'vimeo',
       embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
-      rawUrl: cleanUrl,
+      rawUrl,
+      canonicalUrl: canonicalVimeo,
+      openUrl: safeOpenUrl || canonicalVimeo,
+      platformLabel: 'Vimeo',
+      isUnresolvedShareLink: false,
     };
   }
 
   // 5. Google Drive
   const driveMatch =
-    cleanUrl.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
-    cleanUrl.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+    candidate.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+    candidate.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i) ||
+    rawUrl.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+    rawUrl.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
   if (driveMatch && driveMatch[1]) {
+    const canonicalDrive = `https://drive.google.com/file/d/${driveMatch[1]}/view`;
     return {
       kind: 'google_drive',
       embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
-      rawUrl: cleanUrl,
+      rawUrl,
+      canonicalUrl: canonicalDrive,
+      openUrl: safeOpenUrl || canonicalDrive,
+      platformLabel: 'Google Drive',
+      isUnresolvedShareLink: false,
     };
   }
 
   // 6. Direct MP4 / WebM / Firebase Storage / Data URL
   return {
     kind: 'direct',
-    embedUrl: cleanUrl,
-    rawUrl: cleanUrl,
+    embedUrl: rawUrl,
+    rawUrl,
+    canonicalUrl: rawUrl,
+    openUrl: safeOpenUrl,
+    platformLabel: rawUrl.startsWith('data:video/') ? 'Uploaded Video' : 'Video',
+    isUnresolvedShareLink: false,
   };
 }
 

@@ -611,6 +611,9 @@ export interface Reel {
   id: string;
   title: string;
   videoUrl: string;
+  canonicalVideoUrl?: string;
+  sourcePlatform?: string;
+  resolvedAt?: number;
   thumbnailUrl: string;
   productId?: string;
   viewsCount?: number;

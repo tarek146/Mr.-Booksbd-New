@@ -714,6 +714,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
   const deletedReelIdsRef = useRef<Set<string>>(new Set());
   const pendingReelUpsertsRef = useRef<Map<string, Reel>>(new Map());
+  const lastReelMutationAtRef = useRef<number>(0);
   const [staffMembers, setStaffMembers] = useState<AdminStaffMember[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>(() => {
     const cached = readCachedSlice<Coupon[] | null>('coupons', null);
@@ -1582,22 +1583,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (reelsRes.items.length > 0 || reelsRes.source === 'server') {
-        recordSource(reelsRes.source);
-        if (reelsRes.source === 'server') {
-          const incomingIds = new Set(reelsRes.items.map(r => r.id));
-          for (const deletedId of Array.from(deletedReelIdsRef.current)) {
-            if (!incomingIds.has(deletedId)) {
-              deletedReelIdsRef.current.delete(deletedId);
+        const skipStaleCache =
+          reelsRes.source === 'cache' && Date.now() - lastReelMutationAtRef.current < 3000;
+        if (!skipStaleCache) {
+          recordSource(reelsRes.source);
+          if (reelsRes.source === 'server') {
+            const incomingIds = new Set(reelsRes.items.map(r => r.id));
+            for (const deletedId of Array.from(deletedReelIdsRef.current)) {
+              if (!incomingIds.has(deletedId)) {
+                deletedReelIdsRef.current.delete(deletedId);
+              }
+            }
+            for (const pendingId of Array.from(pendingReelUpsertsRef.current.keys())) {
+              if (incomingIds.has(pendingId)) {
+                pendingReelUpsertsRef.current.delete(pendingId);
+              }
             }
           }
+          const mergedReels = reconcileIncomingReels({
+            incoming: reelsRes.items,
+            deletedIds: deletedReelIdsRef.current,
+            pendingUpserts: pendingReelUpsertsRef.current,
+          });
+          setReels(mergedReels);
+          writeCachedSlice('reels', mergedReels);
         }
-        const mergedReels = reconcileIncomingReels({
-          incoming: reelsRes.items,
-          deletedIds: deletedReelIdsRef.current,
-          pendingUpserts: pendingReelUpsertsRef.current,
-        });
-        setReels(mergedReels);
-        writeCachedSlice('reels', mergedReels);
       }
 
       setCacheTelemetry(prev => ({
@@ -1910,9 +1920,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         pReels
           .then(raw => {
             if (cancelled || serverConfirmed.reels) return;
+            if (Date.now() - lastReelMutationAtRef.current < 3000) return;
             const decoded = decodeFirestoreRestCollection<Reel>(raw);
             if (decoded === null) return;
+            // Never let an empty REST prefetch wipe out locally cached reels before onSnapshot confirms from server
+            if (decoded.length === 0) return;
             serverConfirmed.reels = true;
+            const incomingIds = new Set(decoded.map(r => r.id));
+            for (const pendingId of Array.from(pendingReelUpsertsRef.current.keys())) {
+              if (incomingIds.has(pendingId)) {
+                pendingReelUpsertsRef.current.delete(pendingId);
+              }
+            }
             const merged = reconcileIncomingReels({
               incoming: decoded,
               deletedIds: deletedReelIdsRef.current,
@@ -2270,6 +2289,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       { includeMetadataChanges: true },
       (snapshot) => {
         const fromCache = snapshot.metadata.fromCache;
+        if (fromCache && Date.now() - lastReelMutationAtRef.current < 3000) {
+          return;
+        }
         if (!shouldApplyRealtimeSnapshot(snapshot.empty, fromCache, Boolean(serverConfirmed.reels))) {
           return;
         }
@@ -2282,6 +2304,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           for (const deletedId of Array.from(deletedReelIdsRef.current)) {
             if (!incomingIds.has(deletedId)) {
               deletedReelIdsRef.current.delete(deletedId);
+            }
+          }
+          for (const pendingId of Array.from(pendingReelUpsertsRef.current.keys())) {
+            if (incomingIds.has(pendingId)) {
+              pendingReelUpsertsRef.current.delete(pendingId);
             }
           }
         }
@@ -4278,17 +4305,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
+    lastReelMutationAtRef.current = Date.now();
     deletedReelIdsRef.current.delete(id);
     pendingReelUpsertsRef.current.set(id, newReel);
     setReels(prev => {
-      const next = dedupeById([newReel, ...prev.filter(r => r.id !== id)]);
+      const next = reconcileIncomingReels({
+        incoming: [newReel, ...prev.filter(r => r.id !== id)],
+        deletedIds: deletedReelIdsRef.current,
+        pendingUpserts: pendingReelUpsertsRef.current,
+      });
       writeCachedSlice('reels', next);
       return next;
     });
 
     try {
       await setDoc(doc(db, 'reels', id), cleaned);
-      await logAdminAction('reel_created', id, `Added reel: ${newReel.title}`);
+      void logAdminAction('reel_created', id, `Added reel: ${newReel.title}`);
+      // Safety cleanup in case snapshot listener misses an event after a long period
+      window.setTimeout(() => {
+        pendingReelUpsertsRef.current.delete(id);
+      }, 30000);
     } catch (err) {
       pendingReelUpsertsRef.current.delete(id);
       setReels(prev => {
@@ -4298,8 +4334,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       console.error('Error adding reel:', err);
       throw err;
-    } finally {
-      pendingReelUpsertsRef.current.delete(id);
     }
   };
 
@@ -4324,16 +4358,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
+    lastReelMutationAtRef.current = Date.now();
     pendingReelUpsertsRef.current.set(id, updatedReel);
     setReels(prev => {
-      const next = dedupeById(prev.map(r => (r.id === id ? { ...r, ...data } : r)));
+      const next = reconcileIncomingReels({
+        incoming: prev.map(r => (r.id === id ? { ...r, ...data } : r)),
+        deletedIds: deletedReelIdsRef.current,
+        pendingUpserts: pendingReelUpsertsRef.current,
+      });
       writeCachedSlice('reels', next);
       return next;
     });
 
     try {
       await setDoc(doc(db, 'reels', id), cleanedPatch, { merge: true });
-      await logAdminAction('reel_updated', id, `Updated reel: ${id}`);
+      void logAdminAction('reel_updated', id, `Updated reel: ${id}`);
+      window.setTimeout(() => {
+        if (pendingReelUpsertsRef.current.get(id) === updatedReel) {
+          pendingReelUpsertsRef.current.delete(id);
+        }
+      }, 30000);
     } catch (err) {
       pendingReelUpsertsRef.current.delete(id);
       if (existing) {
@@ -4345,13 +4389,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       console.error('Error updating reel:', err);
       throw err;
-    } finally {
-      pendingReelUpsertsRef.current.delete(id);
     }
   };
 
   const deleteReel = async (id: string) => {
     const existing = reels.find(r => r.id === id);
+    lastReelMutationAtRef.current = Date.now();
     deletedReelIdsRef.current.add(id);
     pendingReelUpsertsRef.current.delete(id);
     setReels(prev => {
@@ -4362,7 +4405,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
       await deleteDoc(doc(db, 'reels', id));
-      await logAdminAction('reel_deleted', id, `Deleted reel: ${id}`);
+      void logAdminAction('reel_deleted', id, `Deleted reel: ${id}`);
     } catch (err) {
       deletedReelIdsRef.current.delete(id);
       if (existing) {
