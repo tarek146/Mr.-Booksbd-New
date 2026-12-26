@@ -7644,207 +7644,7 @@ export function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* CARD 4 (FULL WIDTH): BOOK PREVIEW & LOOK INSIDE */}
-                {prodType === 'book' && (
-                  <div className="w-full bg-white border border-slate-200 rounded-xl p-5 text-slate-900 space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100">
-                      <div>
-                        <h4 className="font-bold text-sm text-slate-900">
-                          Book Preview &amp; Look Inside
-                        </h4>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Upload PDF sample pages, cover spreads, or written preview excerpts
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          id="book-preview-pdf-input"
-                          type="file"
-                          accept="application/pdf"
-                          onChange={handleBookPdfUpload}
-                          className="hidden"
-                          disabled={pdfUploading}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => document.getElementById('book-preview-pdf-input')?.click()}
-                          disabled={pdfUploading}
-                          className="px-3.5 py-2 bg-[#D71920] hover:bg-[#B9151B] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <Upload size={13} />
-                          <span>{pdfUploading ? 'Processing...' : 'Upload PDF'}</span>
-                        </button>
-
-                        <input
-                          id="book-preview-images-input"
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          onChange={handleBookPagesImageUpload}
-                          className="hidden"
-                          disabled={pdfUploading}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => document.getElementById('book-preview-images-input')?.click()}
-                          disabled={pdfUploading}
-                          className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <ImageIcon size={13} />
-                          <span>Upload Pages</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleAddWrittenPreviewPage}
-                          className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <Plus size={13} />
-                          <span>Add Text Page</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                          Section Title
-                        </label>
-                        <input
-                          type="text"
-                          value={prodPreviewHighlightTitle}
-                          onChange={e => setProdPreviewHighlightTitle(e.target.value)}
-                          placeholder="বইয়ের কিছু অংশ পড়ুন (একটু পড়ে দেখুন)"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                          Subtitle (Optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={prodPreviewHighlightSubtitle}
-                          onChange={e => setProdPreviewHighlightSubtitle(e.target.value)}
-                          placeholder="পৃষ্ঠা স্লাইড করে পড়ুন"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920]"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                        Introductory Note
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={prodPreviewIntro}
-                        onChange={e => setProdPreviewIntro(e.target.value)}
-                        placeholder="বইটি সম্পর্কে বিশেষ কিছু কথা বা ভূমিকা লিখুন..."
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920] resize-none"
-                      />
-                    </div>
-
-                    {prodPreviewPages.length === 0 ? (
-                      <div className="p-5 border border-dashed border-slate-200 rounded-lg bg-slate-50 text-center">
-                        <p className="text-xs text-slate-500">
-                          No preview pages attached yet. Use Upload PDF, Upload Pages, or Add Text Page above.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3 pt-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-slate-700 tabular-nums">
-                            Preview Pages ({prodPreviewPages.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setProdPreviewPages([])}
-                            className="text-[11px] font-semibold text-[#D71920] hover:underline cursor-pointer"
-                          >
-                            Clear All
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {prodPreviewPages.map((page, idx) => (
-                            <div
-                              key={page.id || idx}
-                              className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex flex-col gap-2"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <span className="w-6 h-6 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center tabular-nums">
-                                    {idx + 1}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    value={page.title || ''}
-                                    onChange={e => {
-                                      const newTitle = e.target.value;
-                                      setProdPreviewPages(prev => prev.map((p, i) => i === idx ? { ...p, title: newTitle } : p));
-                                    }}
-                                    placeholder={`Page ${idx + 1}`}
-                                    className="px-2 py-1 rounded border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#D71920]"
-                                  />
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  {idx > 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setProdPreviewPages(prev => movePreviewPage(prev, idx, 'up'))}
-                                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
-                                      title="Move up"
-                                    >
-                                      <ArrowUp size={13} />
-                                    </button>
-                                  )}
-                                  {idx < prodPreviewPages.length - 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setProdPreviewPages(prev => movePreviewPage(prev, idx, 'down'))}
-                                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
-                                      title="Move down"
-                                    >
-                                      <ArrowDown size={13} />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => setProdPreviewPages(prev => prev.filter((_, i) => i !== idx).map((p, i) => ({ ...p, pageNumber: i + 1 })))}
-                                    className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                                    title="Remove"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              </div>
-
-                              {page.imageUrl ? (
-                                <div className="relative rounded-md overflow-hidden border border-slate-200 bg-white h-36 flex items-center justify-center">
-                                  <img src={page.imageUrl} alt={page.title} className="max-h-full object-contain" />
-                                </div>
-                              ) : (
-                                <textarea
-                                  rows={3}
-                                  value={page.content || ''}
-                                  onChange={e => {
-                                    const newContent = e.target.value;
-                                    setProdPreviewPages(prev => prev.map((p, i) => i === idx ? { ...p, content: newContent } : p));
-                                  }}
-                                  placeholder="Enter page text..."
-                                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#D71920] resize-none"
-                                />
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* CARD 5 (FULL WIDTH): VARIANTS & OPTIONS */}
+                {/* CARD 4 (FULL WIDTH): VARIANTS & OPTIONS */}
                 <div className="w-full bg-white border border-slate-200 rounded-xl p-5 text-slate-900 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2">
@@ -8104,6 +7904,206 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
+
+                {/* CARD 5 (FULL WIDTH): BOOK PREVIEW & LOOK INSIDE */}
+                {prodType === 'book' && (
+                  <div className="w-full bg-white border border-slate-200 rounded-xl p-5 text-slate-900 space-y-4">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">
+                          Book Preview &amp; Look Inside
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Upload PDF sample pages, cover spreads, or written preview excerpts
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          id="book-preview-pdf-input"
+                          type="file"
+                          accept="application/pdf"
+                          onChange={handleBookPdfUpload}
+                          className="hidden"
+                          disabled={pdfUploading}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById('book-preview-pdf-input')?.click()}
+                          disabled={pdfUploading}
+                          className="px-3.5 py-2 bg-[#D71920] hover:bg-[#B9151B] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Upload size={13} />
+                          <span>{pdfUploading ? 'Processing...' : 'Upload PDF'}</span>
+                        </button>
+
+                        <input
+                          id="book-preview-images-input"
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleBookPagesImageUpload}
+                          className="hidden"
+                          disabled={pdfUploading}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById('book-preview-images-input')?.click()}
+                          disabled={pdfUploading}
+                          className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <ImageIcon size={13} />
+                          <span>Upload Pages</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleAddWrittenPreviewPage}
+                          className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Plus size={13} />
+                          <span>Add Text Page</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                          Section Title
+                        </label>
+                        <input
+                          type="text"
+                          value={prodPreviewHighlightTitle}
+                          onChange={e => setProdPreviewHighlightTitle(e.target.value)}
+                          placeholder="বইয়ের কিছু অংশ পড়ুন (একটু পড়ে দেখুন)"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:border-[#D71920]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                          Subtitle (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={prodPreviewHighlightSubtitle}
+                          onChange={e => setProdPreviewHighlightSubtitle(e.target.value)}
+                          placeholder="পৃষ্ঠা স্লাইড করে পড়ুন"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                        Introductory Note
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={prodPreviewIntro}
+                        onChange={e => setProdPreviewIntro(e.target.value)}
+                        placeholder="বইটি সম্পর্কে বিশেষ কিছু কথা বা ভূমিকা লিখুন..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#D71920] resize-none"
+                      />
+                    </div>
+
+                    {prodPreviewPages.length === 0 ? (
+                      <div className="p-5 border border-dashed border-slate-200 rounded-lg bg-slate-50 text-center">
+                        <p className="text-xs text-slate-500">
+                          No preview pages attached yet. Use Upload PDF, Upload Pages, or Add Text Page above.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 pt-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                            Preview Pages ({prodPreviewPages.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setProdPreviewPages([])}
+                            className="text-[11px] font-semibold text-[#D71920] hover:underline cursor-pointer"
+                          >
+                            Clear All
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {prodPreviewPages.map((page, idx) => (
+                            <div
+                              key={page.id || idx}
+                              className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex flex-col gap-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-6 h-6 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center tabular-nums">
+                                    {idx + 1}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={page.title || ''}
+                                    onChange={e => {
+                                      const newTitle = e.target.value;
+                                      setProdPreviewPages(prev => prev.map((p, i) => i === idx ? { ...p, title: newTitle } : p));
+                                    }}
+                                    placeholder={`Page ${idx + 1}`}
+                                    className="px-2 py-1 rounded border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#D71920]"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {idx > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setProdPreviewPages(prev => movePreviewPage(prev, idx, 'up'))}
+                                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                      title="Move up"
+                                    >
+                                      <ArrowUp size={13} />
+                                    </button>
+                                  )}
+                                  {idx < prodPreviewPages.length - 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setProdPreviewPages(prev => movePreviewPage(prev, idx, 'down'))}
+                                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                      title="Move down"
+                                    >
+                                      <ArrowDown size={13} />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setProdPreviewPages(prev => prev.filter((_, i) => i !== idx).map((p, i) => ({ ...p, pageNumber: i + 1 })))}
+                                    className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                                    title="Remove"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {page.imageUrl ? (
+                                <div className="relative rounded-md overflow-hidden border border-slate-200 bg-white h-36 flex items-center justify-center">
+                                  <img src={page.imageUrl} alt={page.title} className="max-h-full object-contain" />
+                                </div>
+                              ) : (
+                                <textarea
+                                  rows={3}
+                                  value={page.content || ''}
+                                  onChange={e => {
+                                    const newContent = e.target.value;
+                                    setProdPreviewPages(prev => prev.map((p, i) => i === idx ? { ...p, content: newContent } : p));
+                                  }}
+                                  placeholder="Enter page text..."
+                                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#D71920] resize-none"
+                                />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Bottom Action Bar */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-200">
