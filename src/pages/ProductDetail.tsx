@@ -498,17 +498,17 @@ export function ProductDetail() {
                       {seriesInfo.label}
                     </button>
                   )}
+                  <h1 className="text-xl sm:text-3xl font-bold text-neutral-900 tracking-tight leading-snug text-balance">
+                    {product.title}
+                  </h1>
                   {product.seriesNote && product.seriesNote.trim() && (
                     <p
                       data-testid="product-detail-series-note"
-                      className="text-xs sm:text-sm font-medium text-neutral-600 dark:text-slate-300 leading-snug mb-1"
+                      className="text-xs sm:text-sm font-medium text-neutral-600 dark:text-slate-300 leading-snug mt-1.5"
                     >
                       {product.seriesNote.trim()}
                     </p>
                   )}
-                  <h1 className="text-xl sm:text-3xl font-bold text-neutral-900 tracking-tight leading-snug text-balance">
-                    {product.title}
-                  </h1>
                 </div>
 
                 {/* Wishlist & Copy Link Buttons */}
