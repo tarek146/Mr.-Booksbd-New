@@ -418,8 +418,10 @@ export function AdminDashboard() {
     };
   }, []);
 
+  const hasLiveChatAccess = canAccessTab('live-chat');
+
   useEffect(() => {
-    if (!liveChatsHydrated) return;
+    if (!liveChatsHydrated || !hasLiveChatAccess) return;
 
     if (prevLiveChatsRef.current === null) {
       prevLiveChatsRef.current = liveChatSessions;
@@ -439,7 +441,7 @@ export function AdminDashboard() {
         message: `💬 নতুন লাইভ চ্যাট মেসেজ (${activity.latestSession?.customerName || 'Customer'}): ${(activity.latestText || '').slice(0, 60)}`,
       });
     }
-  }, [liveChatSessions, liveChatsHydrated, settings.enableLiveChatSound, isLiveChatSoundMuted]);
+  }, [liveChatSessions, liveChatsHydrated, hasLiveChatAccess, settings.enableLiveChatSound, isLiveChatSoundMuted]);
 
   const toggleAdminChatSoundMute = () => {
     setIsLiveChatSoundMuted(prev => {
@@ -10035,25 +10037,37 @@ export function AdminDashboard() {
 
         {/* TAB 17: LIVE CHAT INBOX & SUPPORT MANAGER */}
         {activeTab === 'live-chat' && (
-          <AdminTabErrorBoundary
-            tabName="Customer Live Chat Inbox"
-            onResetTab={() => selectAdminTab('overview')}
-          >
-            <AdminLiveChatManager
-              sessions={liveChatSessions}
-              orders={orders}
-              quickReplies={settings.liveChatQuickReplies}
-              onReply={replyLiveChatAsAdmin}
-              onUpdateStatus={updateLiveChatStatus}
-              onUpdateMeta={updateLiveChatMeta}
-              onMarkRead={markLiveChatReadByAdmin}
-              onDeleteSession={deleteLiveChatSession}
-              soundEnabled={settings.enableLiveChatSound !== false}
-              isSoundMuted={isLiveChatSoundMuted}
-              onToggleSoundMute={toggleAdminChatSoundMute}
-              setToast={(t) => setToast({ show: t.show, type: t.type, message: t.message })}
-            />
-          </AdminTabErrorBoundary>
+          hasLiveChatAccess ? (
+            <AdminTabErrorBoundary
+              tabName="Customer Live Chat Inbox"
+              onResetTab={() => selectAdminTab('overview')}
+            >
+              <AdminLiveChatManager
+                sessions={liveChatSessions}
+                orders={orders}
+                quickReplies={settings.liveChatQuickReplies}
+                onReply={replyLiveChatAsAdmin}
+                onUpdateStatus={updateLiveChatStatus}
+                onUpdateMeta={updateLiveChatMeta}
+                onMarkRead={markLiveChatReadByAdmin}
+                onDeleteSession={deleteLiveChatSession}
+                soundEnabled={settings.enableLiveChatSound !== false}
+                isSoundMuted={isLiveChatSoundMuted}
+                onToggleSoundMute={toggleAdminChatSoundMute}
+                setToast={(t) => setToast({ show: t.show, type: t.type, message: t.message })}
+              />
+            </AdminTabErrorBoundary>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center max-w-md mx-auto my-8 space-y-2">
+              <div className="w-11 h-11 rounded-xl bg-red-50 text-[#D71920] flex items-center justify-center mx-auto">
+                <Lock size={20} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Access Restricted</h3>
+              <p className="text-xs text-slate-500">
+                আপনার অ্যাকাউন্টে Live Chat Box দেখার অনুমতি নেই। অ্যাডমিনের সাথে যোগাযোগ করুন।
+              </p>
+            </div>
+          )
         )}
         </main>
       </div>

@@ -25,6 +25,7 @@ import {
   UserX
 } from 'lucide-react';
 import { AdminStaffMember, AdminStaffRole } from '../../types';
+import { hydrateEditableStaffPermissions } from '../../utils/staffPermissionHelpers';
 
 interface AdminStaffManagementProps {
   staffMembers: AdminStaffMember[];
@@ -39,6 +40,7 @@ interface AdminStaffManagementProps {
 export const MODULE_PERMISSIONS = [
   { id: 'overview', label: 'Dashboard Analytics', desc: 'দৈনিক ও মাসিক বিক্রি, অর্ডার গ্রাফ ও অ্যানালিটিক্স' },
   { id: 'orders', label: 'Customer Orders', desc: 'কাস্টমার অর্ডার প্রসেসিং ও ডেলিভারি স্ট্যাটাস' },
+  { id: 'live-chat', label: 'Live Chat Box', desc: 'কাস্টমারদের সাথে লাইভ চ্যাট ইনবক্স ও সাপোর্ট রিপ্লাই' },
   { id: 'verifications', label: 'Payment Verifications', desc: 'বিকাশ/নগদ TrxID পেমেন্ট যাচাই ও অনুমোদন' },
   { id: 'payment-methods', label: 'Payment Methods', desc: 'বিকাশ, নগদ, বাংলা কিউআর ও ব্যাংক একাউন্ট কনফিগ' },
   { id: 'products', label: 'Books & Inventory', desc: 'বই ও স্টেশনারি যুক্ত, এডিট ও স্টক ম্যানেজমেন্ট' },
@@ -55,12 +57,12 @@ export const MODULE_PERMISSIONS = [
 ];
 
 export const MANAGER_PRESET_PERMISSIONS = [
-  'overview', 'orders', 'verifications', 'payment-methods', 'products', 
+  'overview', 'orders', 'live-chat', 'verifications', 'payment-methods', 'products', 
   'categories', 'banners', 'authors', 'reels', 'reviews', 'subscribers', 'special-offer', 'profile'
 ];
 
 export const EMPLOYEE_PRESET_PERMISSIONS = [
-  'overview', 'orders', 'verifications', 'reviews', 'profile'
+  'overview', 'orders', 'live-chat', 'verifications', 'reviews', 'profile'
 ];
 
 export const ALL_PERMISSIONS = MODULE_PERMISSIONS.map(m => m.id);
@@ -220,6 +222,7 @@ export function AdminStaffManagement({
         password: cleanPass,
         role: roleInput,
         permissions: permissionsInput,
+        explicitLiveChatPermission: true,
         status: statusInput,
         phone: phoneInput.trim() || undefined,
         notes: notesInput.trim() || undefined,
@@ -240,7 +243,7 @@ export function AdminStaffManagement({
     setEditEmail(staff.email);
     setEditPassword(staff.password);
     setEditRole(staff.role);
-    setEditPermissions(Array.isArray(staff.permissions) ? staff.permissions : []);
+    setEditPermissions(hydrateEditableStaffPermissions(staff));
     setEditStatus(staff.status || 'active');
     setEditPhone(staff.phone || '');
     setEditNotes(staff.notes || '');
@@ -284,6 +287,7 @@ export function AdminStaffManagement({
         password: cleanPass,
         role: editRole,
         permissions: editPermissions,
+        explicitLiveChatPermission: true,
         status: editStatus,
         phone: editPhone.trim() || undefined,
         notes: editNotes.trim() || undefined,

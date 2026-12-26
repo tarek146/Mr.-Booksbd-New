@@ -631,7 +631,8 @@ export interface AdminStaffMember {
   email: string;
   password: string; // Dynamic admin-managed password
   role: AdminStaffRole;
-  permissions: string[]; // List of accessible tab IDs e.g. ['overview', 'orders', 'products', 'categories', 'verifications', 'reviews']
+  permissions: string[]; // List of accessible tab IDs e.g. ['overview', 'orders', 'live-chat', 'products', 'categories', 'verifications', 'reviews']
+  explicitLiveChatPermission?: boolean; // Set true once saved via Staff & Roles with explicit Live Chat Box toggle
   status: 'active' | 'disabled';
   phone?: string;
   notes?: string;

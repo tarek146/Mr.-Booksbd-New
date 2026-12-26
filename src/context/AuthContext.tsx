@@ -9,6 +9,7 @@ import {
 import { auth, ADMIN_UID, ADMIN_EMAIL, db } from '../firebase';
 import { doc, getDoc, setDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { AdminStaffMember, AdminStaffRole } from '../types';
+import { canStaffAccessTab } from '../utils/staffPermissionHelpers';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -241,25 +242,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Permission helper to determine whether current user/staff can access an admin tab
   const canAccessTab = (tabId: string): boolean => {
-    if (!isAdmin) return false;
-    // Profile tab is accessible by all authenticated admin/staff users
-    if (tabId === 'profile') return true;
-    // Super Admin / Owner has 100% access to all tabs
-    if (staffRole === 'owner' || !currentStaff) return true;
-    if (currentStaff.role === 'admin') return true;
-
-    // Check specific tab permissions configured by the Admin
-    if (Array.isArray(currentStaff.permissions)) {
-      if (currentStaff.permissions.includes(tabId)) return true;
-      if (tabId === 'courier' && currentStaff.permissions.includes('orders')) return true;
-      if (tabId === 'capi' && currentStaff.permissions.includes('settings')) return true;
-      if (tabId === 'coupons' && (currentStaff.permissions.includes('special-offer') || currentStaff.permissions.includes('orders'))) return true;
-      if (tabId === 'live-chat' && currentStaff.permissions.includes('orders')) return true;
-      if (tabId === 'publishers' && (currentStaff.permissions.includes('authors') || currentStaff.permissions.includes('products'))) {
-        return true;
-      }
-    }
-    return false;
+    return canStaffAccessTab({
+      isAdmin,
+      staffRole,
+      currentStaff,
+      tabId,
+    });
   };
 
   return (
