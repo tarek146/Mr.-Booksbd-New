@@ -17,6 +17,8 @@ import {
   isDirectVideoUrl,
   resolveReelVideoEmbed,
   appendVideoFrameFragment,
+  sanitizeVideoDataUrl,
+  videoDataUrlToBlob,
   estimateFirestoreJsonBytes,
   searchProductsForReel
 } from './videoReelHelpers';
@@ -273,3 +275,21 @@ test('searchProductsForReel filters products by title, author, category and SKU'
   // Empty query returns all products
   assert.equal(searchProductsForReel(sampleProducts, '').length, 3);
 });
+
+test('sanitizeVideoDataUrl and videoDataUrlToBlob repair codecs=vp9,opus comma-broken inline reels', () => {
+  const broken = 'data:video/webm;codecs=vp9,opus;base64,GkXf o59ChoEBQveBAULygQRC84E=';
+  const repaired = sanitizeVideoDataUrl(broken);
+  assert.equal(repaired, 'data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84E=');
+
+  assert.equal(resolveReelVideoEmbed(broken)?.embedUrl, repaired);
+  assert.equal(appendVideoFrameFragment(broken), repaired);
+  assert.equal(sanitizeVideoDataUrl('https://example.com/video.mp4'), 'https://example.com/video.mp4');
+
+  const blob = videoDataUrlToBlob(broken);
+  assert.ok(blob);
+  assert.equal(blob.type, 'video/webm');
+  assert.ok(blob.size > 0);
+
+  assert.equal(videoDataUrlToBlob('https://example.com/video.mp4'), null);
+});
+

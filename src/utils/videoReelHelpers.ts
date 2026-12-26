@@ -292,6 +292,50 @@ export function isDirectVideoUrl(url: string): boolean {
   );
 }
 
+/**
+ * Repairs inline `data:video/...;codecs=vp9,opus;base64,...` URLs where a comma
+ * inside MIME codec parameters breaks RFC 2397 data URL parsing in browsers.
+ */
+export function sanitizeVideoDataUrl(url: string): string {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed.toLowerCase().startsWith('data:video/')) return trimmed;
+  const marker = ';base64,';
+  const markerIdx = trimmed.toLowerCase().indexOf(marker);
+  if (markerIdx === -1) return trimmed;
+  const header = trimmed.slice(0, markerIdx);
+  const rawPayload = trimmed.slice(markerIdx + marker.length).replace(/\s+/g, '');
+  const rawMime = header.slice('data:'.length).split(';')[0].trim().toLowerCase();
+  const safeMime = /^video\/[a-z0-9.+-]+$/.test(rawMime) ? rawMime : 'video/webm';
+  return `data:${safeMime};base64,${rawPayload}`;
+}
+
+/**
+ * Decodes an inline `data:video/...;base64,...` URL into a Blob so `<video>`
+ * playback, seeking, and duration metadata work reliably across browsers.
+ */
+export function videoDataUrlToBlob(dataUrl: string): Blob | null {
+  const clean = sanitizeVideoDataUrl(dataUrl);
+  if (!clean.toLowerCase().startsWith('data:video/')) return null;
+  const marker = ';base64,';
+  const markerIdx = clean.toLowerCase().indexOf(marker);
+  if (markerIdx === -1) return null;
+  const mime =
+    clean.slice('data:'.length, markerIdx).split(';')[0].trim().toLowerCase() || 'video/webm';
+  const b64 = clean.slice(markerIdx + marker.length);
+  if (!b64) return null;
+  try {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
 export type ReelEmbedKind =
   | 'youtube'
   | 'facebook'
@@ -505,13 +549,14 @@ export function resolveReelVideoEmbed(
   }
 
   // 6. Direct MP4 / WebM / Firebase Storage / Data URL
+  const sanitizedDirectUrl = sanitizeVideoDataUrl(rawUrl);
   return {
     kind: 'direct',
-    embedUrl: rawUrl,
+    embedUrl: sanitizedDirectUrl,
     rawUrl,
-    canonicalUrl: rawUrl,
+    canonicalUrl: sanitizedDirectUrl,
     openUrl: safeOpenUrl,
-    platformLabel: rawUrl.startsWith('data:video/') ? 'Uploaded Video' : 'Video',
+    platformLabel: sanitizedDirectUrl.toLowerCase().startsWith('data:video/') ? 'Uploaded Video' : 'Video',
     isUnresolvedShareLink: false,
   };
 }
@@ -524,6 +569,9 @@ export function appendVideoFrameFragment(url: string): string {
   if (!url || typeof url !== 'string') return '';
   const clean = url.trim();
   if (!clean) return '';
+  if (clean.toLowerCase().startsWith('data:video/')) {
+    return sanitizeVideoDataUrl(clean);
+  }
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     return clean.includes('#') ? clean : `${clean}#t=0.1`;
   }
@@ -790,8 +838,11 @@ export function compressVideoFileForFirestore(
       recorder.onstop = async () => {
         if (settled) return;
         try {
-          const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
-          const dataUrl = await readFileAsDataUrl(blob);
+          const baseMime =
+            (recorder.mimeType || 'video/webm').split(';')[0].trim().toLowerCase() || 'video/webm';
+          const blob = new Blob(chunks, { type: baseMime });
+          const rawDataUrl = await readFileAsDataUrl(blob);
+          const dataUrl = sanitizeVideoDataUrl(rawDataUrl);
           settled = true;
           cleanUp();
           onProgress?.(100);

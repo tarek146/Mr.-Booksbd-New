@@ -6,6 +6,8 @@ import {
   isFacebookShareLink,
   isSafeExternalHttpUrl,
   resolveReelVideoEmbed,
+  sanitizeVideoDataUrl,
+  videoDataUrlToBlob,
 } from '../utils/videoReelHelpers';
 import { resolveLowestVariantPricing } from '../utils/productPriceHelpers';
 
@@ -27,6 +29,8 @@ export function ReelPlayerModal({
   const [resolveFailedShare, setResolveFailedShare] = useState(false);
   const [isFrameLoading, setIsFrameLoading] = useState(true);
   const [productImgFailed, setProductImgFailed] = useState(false);
+  const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+  const [videoPlaybackError, setVideoPlaybackError] = useState(false);
 
   // Close on Escape key
   useEffect(() => {
@@ -43,6 +47,7 @@ export function ReelPlayerModal({
     if (!reel) return;
     setProductImgFailed(false);
     setResolveFailedShare(false);
+    setVideoPlaybackError(false);
 
     const existingCanonical = (reel.canonicalVideoUrl || '').trim();
     setResolvedCanonicalUrl(existingCanonical);
@@ -101,7 +106,38 @@ export function ReelPlayerModal({
     return resolveReelVideoEmbed(reel.videoUrl, resolvedCanonicalUrl || reel.canonicalVideoUrl);
   }, [reel, resolvedCanonicalUrl]);
 
+  const isInlineDataVideo = Boolean(
+    embedInfo?.kind === 'direct' &&
+      embedInfo.embedUrl.toLowerCase().startsWith('data:video/')
+  );
+
+  // Convert inline base64 data:video URLs into a Blob URL so seeking, duration, and playback work reliably
+  useEffect(() => {
+    if (!embedInfo || embedInfo.kind !== 'direct' || !isInlineDataVideo) {
+      setVideoBlobUrl(null);
+      return;
+    }
+    const blob = videoDataUrlToBlob(embedInfo.embedUrl);
+    if (!blob || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setVideoBlobUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    setVideoBlobUrl(objectUrl);
+    return () => {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // Ignore revoke errors
+      }
+    };
+  }, [embedInfo, isInlineDataVideo]);
+
   if (!reel || !embedInfo) return null;
+
+  const playableDirectSrc = isInlineDataVideo
+    ? videoBlobUrl || sanitizeVideoDataUrl(embedInfo.embedUrl)
+    : embedInfo.embedUrl;
 
   const isExternalIframe =
     embedInfo.kind === 'youtube' ||
@@ -212,16 +248,34 @@ export function ReelPlayerModal({
                 allowFullScreen
               />
             </>
+          ) : videoPlaybackError ? (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#17171C] to-[#0D0D10]">
+              <div className="w-12 h-12 rounded-xl bg-red-500/15 text-[#FF6B70] flex items-center justify-center mb-3">
+                <AlertCircle size={22} />
+              </div>
+              <h5 className="text-sm font-semibold text-white mb-1.5">
+                ভিডিওটি প্লে করা যাচ্ছে না
+              </h5>
+              <p className="text-xs text-neutral-400 leading-relaxed max-w-[270px]">
+                আপলোড করা ভিডিও ফাইলটি এই ব্রাউজারে সাপোর্ট করছে না অথবা অসম্পূর্ণ। অনুগ্রহ করে MP4 ফরম্যাটে পুনরায় আপলোড করুন।
+              </p>
+            </div>
           ) : (
             <video
-              key={embedInfo.embedUrl}
-              src={embedInfo.embedUrl}
+              key={playableDirectSrc}
+              src={playableDirectSrc}
               poster={reel.thumbnailUrl || undefined}
               controls
               autoPlay
               playsInline
               preload="auto"
+              onLoadedMetadata={() => setIsFrameLoading(false)}
               onLoadedData={() => setIsFrameLoading(false)}
+              onCanPlay={() => setIsFrameLoading(false)}
+              onError={() => {
+                setIsFrameLoading(false);
+                setVideoPlaybackError(true);
+              }}
               className="w-full h-full object-contain bg-black"
             />
           )}
