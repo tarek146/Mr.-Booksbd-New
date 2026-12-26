@@ -102,6 +102,12 @@ import {
   clampCategoryHomeLimit,
   sortCategoriesBySerial,
 } from '../utils/categoryHomeHelpers';
+import {
+  sanitizeProductSlug,
+  parseAlternateSlugInputs,
+  normalizeAlternateSlugs,
+  findSlugConflictProduct,
+} from '../utils/productSlugHelpers';
 import type { SettingsSubTabId } from '../components/admin/settings/settingsShared';
 import {
   resolveCourierProviders,
@@ -708,6 +714,10 @@ export function AdminDashboard() {
   // Advanced Product Add / Edit States (matching image_c4b27017.png and image_44c07b58.png)
   const [prodSlug, setProdSlug] = useState('');
   const [isCustomSlug, setIsCustomSlug] = useState(false);
+  const [prodAlternateSlugs, setProdAlternateSlugs] = useState<string[]>([]);
+  const [prodAltSlugInput, setProdAltSlugInput] = useState('');
+  const [prodAltSlugNotice, setProdAltSlugNotice] = useState<string | null>(null);
+  const [copiedAltSlug, setCopiedAltSlug] = useState<string | null>(null);
   const [prodRegularPrice, setProdRegularPrice] = useState<number>(450);
   const [prodIsActive, setProdIsActive] = useState(true);
   const [prodIsFeatured, setProdIsFeatured] = useState(false);
@@ -1344,6 +1354,10 @@ export function AdminDashboard() {
     setProdTitle('');
     setProdSlug('');
     setIsCustomSlug(false);
+    setProdAlternateSlugs([]);
+    setProdAltSlugInput('');
+    setProdAltSlugNotice(null);
+    setCopiedAltSlug(null);
     setProdDescription('');
     setProdImage('');
     setProdExtraImages('');
@@ -1465,6 +1479,10 @@ export function AdminDashboard() {
     setProdType(p.type);
     setProdSlug(p.slug || p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''));
     setIsCustomSlug(false);
+    setProdAlternateSlugs(Array.isArray(p.alternateSlugs) ? p.alternateSlugs : []);
+    setProdAltSlugInput('');
+    setProdAltSlugNotice(null);
+    setCopiedAltSlug(null);
     setProdPrice(p.price || 350);
     setProdRegularPrice(p.previousPrice || (p.price ? p.price + 100 : 450));
     const existingCategories = getProductCategories(p);
@@ -1659,10 +1677,20 @@ export function AdminDashboard() {
       ? Number((inFormReviews.reduce((sum, r) => sum + r.rating, 0) / inFormReviews.length).toFixed(1))
       : 5.0;
 
+    const pendingAltParsed = parseAlternateSlugInputs(prodAltSlugInput);
+    const nonConflictingPendingAlts = pendingAltParsed.valid.filter(
+      alias => !findSlugConflictProduct(products, alias, editingProductId)
+    );
+    const resolvedAlternateSlugs = normalizeAlternateSlugs(
+      [...prodAlternateSlugs, ...nonConflictingPendingAlts],
+      resolvedSlug
+    );
+
     const payload = {
       type: prodType,
       title: prodTitle,
       slug: resolvedSlug,
+      alternateSlugs: resolvedAlternateSlugs,
       description:
         prodDescription.trim() ||
         (prodType === 'book'
@@ -5976,6 +6004,174 @@ export function AdminDashboard() {
                             className={`w-full ml-1 bg-transparent text-slate-900 font-semibold focus:outline-none ${!isCustomSlug ? 'cursor-default' : ''}`}
                           />
                         </div>
+                      </div>
+
+                      {/* Optional Extra / Alternate URL Slugs (Hidden on Storefront) */}
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-semibold text-slate-700">
+                            Extra URL Slugs <span className="font-normal text-slate-400">(Optional)</span>
+                          </label>
+                          {prodAlternateSlugs.length > 0 && (
+                            <span className="text-[11px] font-medium text-slate-500">
+                              {prodAlternateSlugs.length} added
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono focus-within:border-[#D71920] transition-colors">
+                            <span className="text-slate-400 shrink-0 hidden sm:inline">store/product/</span>
+                            <input
+                              type="text"
+                              placeholder="e.g. another-book-name or alt-url"
+                              value={prodAltSlugInput}
+                              onChange={e => {
+                                setProdAltSlugInput(e.target.value);
+                                if (prodAltSlugNotice) setProdAltSlugNotice(null);
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const { valid, rejected } = parseAlternateSlugInputs(prodAltSlugInput);
+                                  const mainSlugClean = sanitizeProductSlug(prodSlug || prodTitle);
+                                  const existing = normalizeAlternateSlugs(prodAlternateSlugs, mainSlugClean);
+                                  const next = [...existing];
+                                  const notices: string[] = [];
+                                  if (rejected.length > 0) {
+                                    notices.push('Please use English letters or numbers for URL slugs.');
+                                  }
+                                  for (const slug of valid) {
+                                    if (mainSlugClean && slug === mainSlugClean) {
+                                      notices.push(`"${slug}" is already the main URL.`);
+                                      continue;
+                                    }
+                                    if (next.includes(slug)) {
+                                      notices.push(`"${slug}" is already added.`);
+                                      continue;
+                                    }
+                                    const conflict = findSlugConflictProduct(products, slug, editingProductId);
+                                    if (conflict) {
+                                      notices.push(`"${slug}" is already used by "${conflict.product.title}".`);
+                                      continue;
+                                    }
+                                    next.push(slug);
+                                  }
+                                  setProdAlternateSlugs(next);
+                                  if (notices.length === 0) {
+                                    setProdAltSlugInput('');
+                                    setProdAltSlugNotice(null);
+                                  } else {
+                                    setProdAltSlugInput(next.length > existing.length ? '' : prodAltSlugInput);
+                                    setProdAltSlugNotice(notices[0]);
+                                  }
+                                }
+                              }}
+                              className="w-full sm:ml-1 bg-transparent text-slate-900 font-medium placeholder-slate-400 focus:outline-none"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const { valid, rejected } = parseAlternateSlugInputs(prodAltSlugInput);
+                              const mainSlugClean = sanitizeProductSlug(prodSlug || prodTitle);
+                              const existing = normalizeAlternateSlugs(prodAlternateSlugs, mainSlugClean);
+                              const next = [...existing];
+                              const notices: string[] = [];
+                              if (valid.length === 0 && rejected.length === 0) {
+                                setProdAltSlugNotice('Enter an alternate name or URL slug first.');
+                                return;
+                              }
+                              if (rejected.length > 0) {
+                                notices.push('Please use English letters or numbers for URL slugs.');
+                              }
+                              for (const slug of valid) {
+                                if (mainSlugClean && slug === mainSlugClean) {
+                                  notices.push(`"${slug}" is already the main URL.`);
+                                  continue;
+                                }
+                                if (next.includes(slug)) {
+                                  notices.push(`"${slug}" is already added.`);
+                                  continue;
+                                }
+                                const conflict = findSlugConflictProduct(products, slug, editingProductId);
+                                if (conflict) {
+                                  notices.push(`"${slug}" is already used by "${conflict.product.title}".`);
+                                  continue;
+                                }
+                                next.push(slug);
+                              }
+                              setProdAlternateSlugs(next);
+                              if (notices.length === 0) {
+                                setProdAltSlugInput('');
+                                setProdAltSlugNotice(null);
+                              } else {
+                                setProdAltSlugInput(next.length > existing.length ? '' : prodAltSlugInput);
+                                setProdAltSlugNotice(notices[0]);
+                              }
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-[#D71920] text-white text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Plus size={13} />
+                            <span>Add</span>
+                          </button>
+                        </div>
+
+                        {prodAltSlugNotice && (
+                          <p className="text-[11px] font-medium text-[#D71920]">
+                            {prodAltSlugNotice}
+                          </p>
+                        )}
+
+                        {prodAlternateSlugs.length > 0 && (
+                          <div className="space-y-1.5 pt-0.5">
+                            {prodAlternateSlugs.map(altSlug => (
+                              <div
+                                key={altSlug}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs font-mono"
+                              >
+                                <span className="truncate text-slate-700">
+                                  <span className="text-slate-400">store/product/</span>
+                                  <span className="font-semibold text-slate-900">{altSlug}</span>
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    title="Copy URL"
+                                    onClick={() => {
+                                      const url = `${window.location.origin}/product/${encodeURIComponent(altSlug)}`;
+                                      navigator.clipboard?.writeText(url).catch(() => {});
+                                      setCopiedAltSlug(altSlug);
+                                      setTimeout(() => {
+                                        setCopiedAltSlug(prev => (prev === altSlug ? null : prev));
+                                      }, 1800);
+                                    }}
+                                    className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                  >
+                                    {copiedAltSlug === altSlug ? (
+                                      <Check size={12} className="text-emerald-600" />
+                                    ) : (
+                                      <Copy size={12} />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Remove"
+                                    onClick={() =>
+                                      setProdAlternateSlugs(prev => prev.filter(item => item !== altSlug))
+                                    }
+                                    className="p-1 rounded text-slate-400 hover:text-[#D71920] hover:bg-red-50 transition-colors cursor-pointer"
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                          These extra URLs open this same product. Only the main title and main URL are shown to customers.
+                        </p>
                       </div>
 
                       {/* Product Description */}

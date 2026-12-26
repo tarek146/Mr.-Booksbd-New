@@ -63,6 +63,10 @@ import { trackFacebookConversionEvent, buildProductCustomData } from '../utils/f
 import { ProductDetailSkeleton } from '../components/SkeletonScreens';
 import { shouldShowSkeletonScreen, resolveFirestoreFetchStrategy } from '../utils/instantStoreCache';
 import { filterReviewsForProduct } from '../utils/reviewHelpers';
+import {
+  findProductByIdentifier,
+  isMatchedViaAlternateSlug,
+} from '../utils/productSlugHelpers';
 import { db, getDocCacheFirst } from '../firebase';
 import { doc } from 'firebase/firestore';
 import { Product } from '../types';
@@ -99,7 +103,24 @@ export function ProductDetail() {
   const [detectedDetailDims, setDetectedDetailDims] = useState<{ src: string; width: number; height: number } | null>(null);
   
   const [directFetchedProduct, setDirectFetchedProduct] = useState<Product | null>(null);
-  const inMemoryProduct = products.find(p => p.id === selectedProductId || p.slug === selectedProductId);
+  const inMemoryProduct = useMemo(
+    () => findProductByIdentifier(products, selectedProductId),
+    [products, selectedProductId]
+  );
+
+  useEffect(() => {
+    if (!inMemoryProduct || !selectedProductId) return;
+    if (!isMatchedViaAlternateSlug(inMemoryProduct, selectedProductId)) return;
+    if (typeof window === 'undefined') return;
+    const canonicalPath = `/product/${encodeURIComponent(inMemoryProduct.slug)}`;
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${canonicalPath}${window.location.search}${window.location.hash}`
+      );
+    }
+  }, [inMemoryProduct, selectedProductId]);
 
   useEffect(() => {
     if (!selectedProductId || inMemoryProduct) {
@@ -293,7 +314,11 @@ export function ProductDetail() {
   };
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
+    const canonicalUrl =
+      typeof window !== 'undefined' && product?.slug
+        ? `${window.location.origin}/product/${encodeURIComponent(product.slug)}`
+        : window.location.href;
+    navigator.clipboard.writeText(canonicalUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -523,7 +548,7 @@ export function ProductDetail() {
                     <>
                       {bylineParts.authorName && (
                         <span>
-                          <span className="text-neutral-500">লেখক:</span>{' '}
+                          <span className="text-neutral-500">Book By:</span>{' '}
                           <button
                             type="button"
                             data-testid="product-detail-writer-link"

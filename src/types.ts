@@ -25,6 +25,7 @@ export interface Product {
   type: ProductType;
   title: string;
   slug: string;
+  alternateSlugs?: string[];
   description: string;
   category: string;
   categories?: string[];

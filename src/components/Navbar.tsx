@@ -415,7 +415,7 @@ export function Navbar() {
                       <div>
                         <div className="flex items-center gap-1.5 pb-2 border-b border-neutral-100 mb-2.5">
                           <BookOpen size={15} className="text-[#D71920]" />
-                          <h4 className="text-xs font-black uppercase tracking-wider text-neutral-900">Books</h4>
+                          <h4 className="text-xs font-black uppercase tracking-wider text-neutral-900">Book</h4>
                         </div>
                         <ul className="space-y-1">
                           {bookCategories.map(cat => (
@@ -520,7 +520,7 @@ export function Navbar() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
-                          <span className="font-bold text-sm text-neutral-900">Books</span>
+                          <span className="font-bold text-sm text-neutral-900">Book</span>
                           <span className="text-[10px] font-bold bg-[#D71920] text-white px-2 py-0.5 rounded-full">Popular</span>
                         </div>
                         <p className="text-xs text-neutral-500 font-normal mt-0.5 leading-snug">
@@ -839,7 +839,7 @@ export function Navbar() {
                             activePage === 'books' ? 'bg-[#FFF1F2] text-[#D71920] font-bold' : 'text-neutral-600'
                           }`}
                         >
-                          <BookOpen size={15} /> Books Catalog
+                          <BookOpen size={15} /> Book Catalog
                         </button>
                         <button 
                           onClick={() => handleSelectShopOption('stationery')}
@@ -897,7 +897,7 @@ export function Navbar() {
                       <div className="pl-3 pb-2 space-y-3 pt-1 text-xs">
                         <div>
                           <p className="font-bold text-neutral-900 uppercase tracking-wider text-[10px] mb-1 flex items-center gap-1">
-                            <BookOpen size={12} className="text-[#D71920]" /> Books
+                            <BookOpen size={12} className="text-[#D71920]" /> Book
                           </p>
                           <div className="grid grid-cols-1 gap-1">
                             {bookCategories.map(cat => (
